@@ -204,11 +204,11 @@ export function floodFill(
   return changed
 }
 
-/** Цвет верхнего видимого слоя в клетке — для пипетки. */
+/** Цвет верхнего видимого непрозрачного слоя в клетке — для пипетки. */
 export function pickTopColor(doc: PixelDocument, x: number, y: number): RGBA | null {
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const layer = doc.layers[i]
-    if (!layer.visible) continue
+    if (!layer.visible || layer.opacity <= 0) continue
     const pixel = getPixel(layer, doc.width, x, y)
     if (pixel.a > 0) return pixel
   }
