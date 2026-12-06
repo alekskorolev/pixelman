@@ -45,6 +45,37 @@ export async function loadImageFile(file: File): Promise<ImageBitmap> {
 }
 
 /**
+ * Постобработка пикселей отрисованного холста: порог прозрачности и
+ * (опционально) квантование под палитру. Чистая функция — удобна для тестов.
+ */
+export function processPixels(
+  data: Uint8ClampedArray,
+  palette: PaletteColor[],
+  options: { quantize: boolean; alphaThreshold: number },
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(data)
+  const threshold = options.alphaThreshold
+  for (let i = 0; i < out.length; i += 4) {
+    if (out[i + 3] < threshold) {
+      out[i] = 0
+      out[i + 1] = 0
+      out[i + 2] = 0
+      out[i + 3] = 0
+      continue
+    }
+    out[i + 3] = 255
+    if (options.quantize) {
+      const nearest = nearestPaletteColor({ r: out[i], g: out[i + 1], b: out[i + 2] }, palette)
+      const [r, g, b] = nearest.color.rgb
+      out[i] = r
+      out[i + 1] = g
+      out[i + 2] = b
+    }
+  }
+  return out
+}
+
+/**
  * Отрисовывает изображение на холсте заданного размера с учётом масштаба и
  * смещения и возвращает RGBA-данные слоя (width*height*4). Браузерный
  * downscale усредняет цвета, поэтому получается предсказуемая мозаика.
@@ -74,31 +105,7 @@ export function renderBitmap(
   }
 
   const imageData = ctx.getImageData(0, 0, canvasWidth, canvasHeight)
-  const data = imageData.data
-  const threshold = options.alphaThreshold
-
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < threshold) {
-      data[i] = 0
-      data[i + 1] = 0
-      data[i + 2] = 0
-      data[i + 3] = 0
-      continue
-    }
-    data[i + 3] = 255
-    if (options.quantize) {
-      const nearest = nearestPaletteColor(
-        { r: data[i], g: data[i + 1], b: data[i + 2] },
-        palette,
-      )
-      const [r, g, b] = nearest.color.rgb
-      data[i] = r
-      data[i + 1] = g
-      data[i + 2] = b
-    }
-  }
-
-  return new Uint8ClampedArray(data)
+  return processPixels(imageData.data, palette, options)
 }
 
 /**
