@@ -55,31 +55,33 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
+  // event.code описывает физическую клавишу и не зависит от раскладки:
+  // сочетания работают одинаково в русской и английской раскладке.
   const mod = event.ctrlKey || event.metaKey
-  if (mod && event.key.toLowerCase() === 'z') {
+  if (mod && event.code === 'KeyZ') {
     event.preventDefault()
     if (event.shiftKey) store.redo()
     else store.undo()
     return
   }
-  if (mod && event.key.toLowerCase() === 'y') {
+  if (mod && event.code === 'KeyY') {
     event.preventDefault()
     store.redo()
     return
   }
   if (mod) return
 
-  switch (event.key.toLowerCase()) {
-    case 'b':
+  switch (event.code) {
+    case 'KeyB':
       store.tool = 'brush'
       break
-    case 'e':
+    case 'KeyE':
       store.tool = 'eraser'
       break
-    case 'i':
+    case 'KeyI':
       store.tool = 'picker'
       break
-    case 'g':
+    case 'KeyG':
       store.tool = 'fill'
       break
   }
