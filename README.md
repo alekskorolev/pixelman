@@ -12,7 +12,11 @@ npm run dev        # http://localhost:5173
 npm run build      # проверка типов + production-сборка в dist/
 npm test           # юнит-тесты ядра и стора (Vitest)
 npm run test:watch # тесты в режиме наблюдения
+npm run test:coverage # тесты + отчёт о покрытии
 ```
+
+> Порядок работы над изменениями (проверка состояния → правки → тесты →
+> финальная проверка → отчёт) описан в [`AGENTS.md`](./AGENTS.md).
 
 Стек: **Vue 3 + TypeScript + Vite + Pinia + Vitest**. Ядро обработки изображений не зависит
 от UI и лежит отдельно в `src/core`, поэтому его можно тестировать и позже

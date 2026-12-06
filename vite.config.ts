@@ -17,5 +17,11 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      include: ['src/core/**/*.ts', 'src/stores/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/core/types.ts'],
+    },
   },
 })
