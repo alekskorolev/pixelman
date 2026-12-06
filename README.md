@@ -10,7 +10,7 @@
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # проверка типов + production-сборка в dist/
-npm test           # юнит-тесты ядра и стора (Vitest)
+npm test           # юнит- и компонентные тесты (Vitest + @vue/test-utils)
 npm run test:watch # тесты в режиме наблюдения
 npm run test:coverage # тесты + отчёт о покрытии
 ```
@@ -63,7 +63,10 @@ src/
   stores/editor.ts      # Pinia-стор: документ, инструменты, история, слои
   stores/editor.test.ts # тесты стора
   components/           # CanvasView, ToolBar, панели и диалоги
+    *.test.ts           # компонентные тесты (Vitest + @vue/test-utils)
+  test-utils.ts         # mountWithStore: монтирование с чистым Pinia
   App.vue               # раскладка приложения
+  App.test.ts           # тесты раскладки и горячих клавиш
 ```
 
 ### Модель документа
@@ -83,8 +86,9 @@ src/
 4. **Инструменты**: выделение/перемещение, замена цвета, обрезка, зеркало.
 5. **Экспорт PDF** с разбивкой на страницы, координатной сеткой и символами.
 6. **Производительность**: Web Worker для квантования, дельта-хранение истории.
-7. **Тесты**: сейчас покрыто ядро (`color`, `document`, `history`, `image.processPixels`)
-   и стор; позже — компонентные тесты и e2e.
+7. **Тесты**: покрыто ядро (`color`, `document`, `history`, `image.processPixels`),
+   стор и UI (компонентные тесты на `@vue/test-utils`); e2e/скриншот-тесты — позже,
+   если появится деградация, которую не ловят юнит- и компонентные тесты.
 
 ## Замечание о палитре
 

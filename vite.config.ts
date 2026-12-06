@@ -20,7 +20,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
-      include: ['src/core/**/*.ts', 'src/stores/**/*.ts'],
+      include: ['src/core/**/*.ts', 'src/stores/**/*.ts', 'src/components/**/*.vue', 'src/App.vue'],
       exclude: ['src/**/*.test.ts', 'src/core/types.ts'],
     },
   },
