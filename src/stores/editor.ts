@@ -16,11 +16,18 @@ import {
   restoreDocument,
   snapshotDocument,
 } from '@/core/document'
-import { loadImageFile, pixelateBitmap } from '@/core/image'
+import {
+  importAsDocument,
+  loadImageFile,
+  renderBitmap,
+  type Placement,
+} from '@/core/image'
 import { downloadCanvas, renderScheme, type ExportOptions } from '@/core/export'
 
 export interface ImportRequest {
-  targetWidth: number
+  canvasWidth: number
+  canvasHeight: number
+  placement: Placement
   quantize: boolean
   alphaThreshold: number
 }
@@ -155,8 +162,10 @@ export const useEditorStore = defineStore('editor', () => {
     const bitmap = await loadImageFile(file)
     status.value = 'Обработка изображения…'
     try {
-      const result = pixelateBitmap(bitmap, palette.value, {
-        targetWidth: request.targetWidth,
+      const result = importAsDocument(bitmap, palette.value, {
+        canvasWidth: request.canvasWidth,
+        canvasHeight: request.canvasHeight,
+        placement: request.placement,
         quantize: request.quantize,
         alphaThreshold: request.alphaThreshold,
       })
@@ -164,7 +173,36 @@ export const useEditorStore = defineStore('editor', () => {
       setZoom(clamp(1200 / result.width, 1, 24))
       resetHistory('Импорт изображения')
       bump()
-      status.value = `Импортировано: ${result.width} × ${result.height} бусин (исходник ${result.sourceWidth} × ${result.sourceHeight})`
+      status.value = `Импортировано: холст ${result.width} × ${result.height} бусин (исходник ${result.sourceWidth} × ${result.sourceHeight})`
+    } finally {
+      bitmap.close()
+    }
+  }
+
+  /**
+   * Импортирует изображение отдельным слоем в уже открытый документ. Пиксели
+   * за пределами холста отбрасываются, участок на холсте — пикселизируется.
+   */
+  async function importLayer(file: File, request: ImportRequest): Promise<void> {
+    if (!doc.value) return
+    const bitmap = await loadImageFile(file)
+    status.value = 'Обработка изображения…'
+    try {
+      const data = renderBitmap(bitmap, palette.value, {
+        canvasWidth: doc.value.width,
+        canvasHeight: doc.value.height,
+        placement: request.placement,
+        quantize: request.quantize,
+        alphaThreshold: request.alphaThreshold,
+      })
+      const layer = createLayer(doc.value.width, doc.value.height, 'Импорт')
+      layer.data = data
+      const index = doc.value.layers.findIndex((item) => item.id === doc.value?.activeLayerId)
+      doc.value.layers.splice(index + 1, 0, layer)
+      doc.value.activeLayerId = layer.id
+      bump()
+      commit('Импорт слоя')
+      status.value = `Добавлен слой «Импорт» (исходник ${bitmap.width} × ${bitmap.height})`
     } finally {
       bitmap.close()
     }
@@ -385,6 +423,7 @@ export const useEditorStore = defineStore('editor', () => {
     docSize,
     newDocument,
     importFile,
+    importLayer,
     beginStroke,
     paintTo,
     endStroke,

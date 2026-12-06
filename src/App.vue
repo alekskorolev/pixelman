@@ -14,12 +14,14 @@ const store = useEditorStore()
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const pendingFile = ref<File | null>(null)
+const pendingMode = ref<'new' | 'layer'>('new')
 const showExport = ref(false)
 const showNew = ref(false)
 const newWidth = ref(64)
 const newHeight = ref(64)
 
-function openFilePicker(): void {
+function openFilePicker(mode: 'new' | 'layer' = 'new'): void {
+  pendingMode.value = mode
   fileInput.value?.click()
 }
 
@@ -105,7 +107,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </button>
 
       <button @click="showNew = true">Новый</button>
-      <button @click="openFilePicker">Импорт…</button>
+      <button @click="openFilePicker('new')">Импорт…</button>
+      <button :disabled="!store.doc" @click="openFilePicker('layer')">Импорт слоя…</button>
       <button class="primary" :disabled="!store.doc" @click="showExport = true">Экспорт…</button>
 
       <input
@@ -144,7 +147,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <span>Масштаб <span class="kbd">Ctrl</span> + колесо</span>
     </footer>
 
-    <ImportDialog v-if="pendingFile" :file="pendingFile" @close="closeImport" />
+    <ImportDialog
+      v-if="pendingFile"
+      :file="pendingFile"
+      :mode="pendingMode"
+      @close="closeImport"
+    />
 
     <ExportDialog v-if="showExport" @close="showExport = false" />
 
