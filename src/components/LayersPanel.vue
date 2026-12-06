@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
+import type { Layer } from '@/core/types'
 
 const store = useEditorStore()
 const editingId = ref<string | null>(null)
 const editingName = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
+
+const dragId = ref<string | null>(null)
+const dragOverId = ref<string | null>(null)
+const thumbs = ref<Record<string, string>>({})
 
 const layersTopFirst = computed(() => {
   // revision — ручной триггер: документ хранится в shallowRef, мутации слоёв его не будят.
@@ -32,6 +37,77 @@ function finishRename(): void {
 function opacityOf(opacity: number): number {
   return Math.round(opacity * 100)
 }
+
+/** Небольшое превью слоя: рисуем его собственные пиксели в маленький canvas. */
+function renderThumbs(): void {
+  const doc = store.doc
+  if (!doc) {
+    thumbs.value = {}
+    return
+  }
+  const max = 36
+  const scale = Math.min(max / doc.width, max / doc.height)
+  const w = Math.max(1, Math.round(doc.width * scale))
+  const h = Math.max(1, Math.round(doc.height * scale))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  const next: Record<string, string> = {}
+  for (const layer of doc.layers) {
+    const image = new ImageData(new Uint8ClampedArray(layer.data), doc.width, doc.height)
+    const tmp = document.createElement('canvas')
+    tmp.width = doc.width
+    tmp.height = doc.height
+    tmp.getContext('2d')?.putImageData(image, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(tmp, 0, 0, w, h)
+    next[layer.id] = canvas.toDataURL()
+  }
+  thumbs.value = next
+}
+
+watch(
+  () => store.revision,
+  () => renderThumbs(),
+  { immediate: true },
+)
+onMounted(() => renderThumbs())
+onBeforeUnmount(() => {
+  thumbs.value = {}
+})
+
+function onDragStart(layer: Layer, event: DragEvent): void {
+  dragId.value = layer.id
+  event.dataTransfer?.setData('text/plain', layer.id)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function onDragOver(layer: Layer, event: DragEvent): void {
+  if (!dragId.value || dragId.value === layer.id) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  dragOverId.value = layer.id
+}
+
+function onDrop(target: Layer, event: DragEvent): void {
+  event.preventDefault()
+  const sourceId = dragId.value
+  dragId.value = null
+  dragOverId.value = null
+  if (!sourceId || sourceId === target.id) return
+  // В списке верхний слой идёт первым, поэтому «ниже по списку» = ниже в стопке.
+  store.reorderLayer(sourceId, target.id)
+}
+
+function onDragEnd(): void {
+  dragId.value = null
+  dragOverId.value = null
+}
+
 </script>
 
 <template>
@@ -51,10 +127,21 @@ function opacityOf(opacity: number): number {
         v-for="layer in layersTopFirst"
         :key="layer.id"
         class="layer-row"
-        :class="{ active: store.doc?.activeLayerId === layer.id }"
+        :class="{
+          active: store.doc?.activeLayerId === layer.id,
+          dragging: dragId === layer.id,
+          'drag-over': dragOverId === layer.id,
+        }"
+        draggable="true"
         @click="store.setActiveLayer(layer.id)"
+        @dragstart="onDragStart(layer, $event)"
+        @dragover="onDragOver(layer, $event)"
+        @drop="onDrop(layer, $event)"
+        @dragend="onDragEnd"
       >
         <div class="layer-top">
+          <span class="drag-handle" title="Перетащите, чтобы изменить порядок">⠿</span>
+
           <button
             class="icon-button"
             :title="layer.visible ? 'Скрыть слой' : 'Показать слой'"
@@ -62,6 +149,14 @@ function opacityOf(opacity: number): number {
           >
             {{ layer.visible ? '👁' : '🚫' }}
           </button>
+
+          <img
+            v-if="thumbs[layer.id]"
+            class="layer-thumb"
+            :src="thumbs[layer.id]"
+            alt=""
+            draggable="false"
+          />
 
           <input
             v-if="editingId === layer.id"
@@ -81,24 +176,9 @@ function opacityOf(opacity: number): number {
           >
             {{ layer.name }}
           </button>
-
-          <button
-            class="icon-button"
-            title="Выше"
-            @click.stop="store.moveLayer(layer.id, 1)"
-          >
-            ↑
-          </button>
-          <button
-            class="icon-button"
-            title="Ниже"
-            @click.stop="store.moveLayer(layer.id, -1)"
-          >
-            ↓
-          </button>
         </div>
 
-        <div class="opacity-row">
+        <div v-if="store.doc?.activeLayerId === layer.id" class="opacity-row">
           <input
             type="range"
             min="0"
@@ -114,7 +194,8 @@ function opacityOf(opacity: number): number {
     </div>
 
     <p class="hint" style="margin-top: 12px">
-      Слои рисуются снизу вверх. Прозрачность влияет на итоговое изображение и экспорт.
+      Слои рисуются снизу вверх. Порядок меняется перетаскиванием за ⠿. Прозрачность доступна у
+      активного слоя.
     </p>
   </div>
 </template>

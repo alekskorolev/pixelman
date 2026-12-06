@@ -5,6 +5,7 @@ import type { DocumentSnapshot, PaletteColor, PixelDocument, RGBA, ToolId } from
 import { SnapshotHistory } from '@/core/history'
 import { clamp, nearestPaletteColor } from '@/core/color'
 import {
+  compositeImageData,
   createDocument,
   createLayer,
   floodFill,
@@ -48,6 +49,8 @@ export const useEditorStore = defineStore('editor', () => {
   const status = ref('Загрузите изображение или создайте пустую схему')
 
   const historyMeta = ref<HistoryMeta>({ labels: [], index: -1 })
+  const historyRevision = ref(0)
+  const historyPreviews = ref<Array<{ index: number; canvas: HTMLCanvasElement }>>([])
   const history = new SnapshotHistory<DocumentSnapshot>(80)
 
   let strokeActive = false
@@ -68,6 +71,44 @@ export const useEditorStore = defineStore('editor', () => {
 
   function syncHistory(): void {
     historyMeta.value = { labels: history.labels, index: history.currentIndex }
+    rebuildHistoryPreviews()
+  }
+
+  /**
+   * Небольшие превью каждого шага истории. Считается один раз на снапшот и
+   * кешируется в WeakMap, чтобы не перерисовывать одни и те же состояния.
+   */
+  const previewCache = new WeakMap<DocumentSnapshot, HTMLCanvasElement>()
+
+  function previewFor(snapshot: DocumentSnapshot): HTMLCanvasElement {
+    const cached = previewCache.get(snapshot)
+    if (cached) return cached
+    const max = 40
+    const scale = Math.min(max / snapshot.width, max / snapshot.height)
+    const w = Math.max(1, Math.round(snapshot.width * scale))
+    const h = Math.max(1, Math.round(snapshot.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return canvas
+    const full = compositeImageData(restoreDocument(snapshot))
+    const tmp = document.createElement('canvas')
+    tmp.width = snapshot.width
+    tmp.height = snapshot.height
+    tmp.getContext('2d')?.putImageData(full, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(tmp, 0, 0, w, h)
+    previewCache.set(snapshot, canvas)
+    return canvas
+  }
+
+  function rebuildHistoryPreviews(): void {
+    historyPreviews.value = history.states.map((state, index) => ({
+      index,
+      canvas: previewFor(state),
+    }))
+    historyRevision.value += 1
   }
 
   function commit(label: string): void {
@@ -277,6 +318,22 @@ export const useEditorStore = defineStore('editor', () => {
     commit('Порядок слоёв')
   }
 
+  /**
+   * Перетаскивание слоя на позицию targetId. sourceId перемещается так, чтобы
+   * оказаться там, где сейчас находится targetId (как в списке, так и в стопке).
+   */
+  function reorderLayer(sourceId: string, targetId: string): void {
+    if (!doc.value || sourceId === targetId) return
+    const layers = doc.value.layers
+    const from = layers.findIndex((layer) => layer.id === sourceId)
+    const to = layers.findIndex((layer) => layer.id === targetId)
+    if (from < 0 || to < 0) return
+    const [layer] = layers.splice(from, 1)
+    layers.splice(to, 0, layer)
+    bump()
+    commit('Порядок слоёв')
+  }
+
   function undo(): void {
     const state = history.undo()
     if (state) applySnapshot(state)
@@ -320,6 +377,8 @@ export const useEditorStore = defineStore('editor', () => {
     showGrid,
     status,
     historyMeta,
+    historyRevision,
+    historyPreviews,
     canUndo,
     canRedo,
     activeLayer,
@@ -338,6 +397,7 @@ export const useEditorStore = defineStore('editor', () => {
     setLayerOpacity,
     renameLayer,
     moveLayer,
+    reorderLayer,
     undo,
     redo,
     jumpTo,

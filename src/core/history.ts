@@ -35,6 +35,10 @@ export class SnapshotHistory<T> {
     return this.entries.map((entry) => entry.label)
   }
 
+  get states(): T[] {
+    return this.entries.map((entry) => entry.state)
+  }
+
   canUndo(): boolean {
     return this.index > 0
   }

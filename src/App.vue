@@ -6,13 +6,11 @@ import ToolBar from '@/components/ToolBar.vue'
 import PalettePanel from '@/components/PalettePanel.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
+import CollapsibleSection from '@/components/CollapsibleSection.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import ExportDialog from '@/components/ExportDialog.vue'
 
 const store = useEditorStore()
-
-type TabId = 'palette' | 'layers' | 'history'
-const rightTab = ref<TabId>('palette')
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const pendingFile = ref<File | null>(null)
@@ -35,7 +33,6 @@ function onFileChange(event: Event): void {
 
 function closeImport(): void {
   pendingFile.value = null
-  rightTab.value = 'palette'
 }
 
 function createNew(): void {
@@ -125,33 +122,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <CanvasView />
 
       <aside class="sidebar">
-        <div class="tabs">
-          <button
-            class="tab"
-            :class="{ active: rightTab === 'palette' }"
-            @click="rightTab = 'palette'"
-          >
-            Палитра
-          </button>
-          <button
-            class="tab"
-            :class="{ active: rightTab === 'layers' }"
-            @click="rightTab = 'layers'"
-          >
-            Слои
-          </button>
-          <button
-            class="tab"
-            :class="{ active: rightTab === 'history' }"
-            @click="rightTab = 'history'"
-          >
-            История
-          </button>
-        </div>
-
-        <PalettePanel v-if="rightTab === 'palette'" />
-        <LayersPanel v-else-if="rightTab === 'layers'" />
-        <HistoryPanel v-else />
+        <CollapsibleSection title="Слои">
+          <LayersPanel />
+        </CollapsibleSection>
+        <CollapsibleSection title="Палитра">
+          <PalettePanel />
+        </CollapsibleSection>
+        <CollapsibleSection title="История" :open="false">
+          <HistoryPanel />
+        </CollapsibleSection>
       </aside>
     </main>
 

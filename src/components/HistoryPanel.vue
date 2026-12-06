@@ -1,7 +1,35 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
 
 const store = useEditorStore()
+
+// Превью шага истории: маленькие канвасы, отрисованные из снапшота.
+const thumbs = ref<Record<number, string>>({})
+
+function renderThumbs(): void {
+  const previews = store.historyPreviews
+  if (previews.length === 0) {
+    thumbs.value = {}
+    return
+  }
+  const next: Record<number, string> = {}
+  for (const { index, canvas } of previews) {
+    next[index] = canvas.toDataURL()
+  }
+  thumbs.value = next
+}
+
+watch(
+  () => store.historyRevision,
+  () => renderThumbs(),
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  thumbs.value = {}
+})
+
+const activeIndex = computed(() => store.historyMeta.index)
 </script>
 
 <template>
@@ -19,11 +47,11 @@ const store = useEditorStore()
         v-for="(label, index) in store.historyMeta.labels"
         :key="index"
         class="history-row"
-        :class="{ active: store.historyMeta.index === index }"
+        :class="{ active: activeIndex === index }"
         @click="store.jumpTo(index)"
       >
-        <span class="index">{{ index + 1 }}</span>
-        <span>{{ label }}</span>
+        <img v-if="thumbs[index]" class="history-thumb" :src="thumbs[index]" alt="" draggable="false" />
+        <span class="history-label">{{ label }}</span>
       </button>
     </div>
 
