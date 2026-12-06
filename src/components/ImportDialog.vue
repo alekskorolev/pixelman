@@ -26,7 +26,11 @@ const loading = ref(false)
 const error = ref('')
 
 const previewRef = ref<HTMLCanvasElement | null>(null)
-const previewScale = 2
+// Масштаб превью подбираем так, чтобы канвас не разрастался на больших картинках.
+const previewScale = computed(() => {
+  const maxSide = Math.max(canvasWidth.value, canvasHeight.value, 1)
+  return Math.max(1, Math.min(3, Math.floor(700 / maxSide)))
+})
 
 const isLayer = computed(() => props.mode === 'layer')
 const doc = computed(() => store.doc)
@@ -100,7 +104,7 @@ function drawPreview(): void {
   const canvas = previewRef.value
   const img = previewImage
   if (!canvas || !img || !sourceWidth.value) return
-  const scale = previewScale
+  const scale = previewScale.value
   canvas.width = canvasWidth.value * scale
   canvas.height = canvasHeight.value * scale
   const ctx = canvas.getContext('2d')
@@ -131,7 +135,74 @@ function drawPreview(): void {
   }
 }
 
-watch([placement, canvasWidth, canvasHeight], () => drawPreview())
+watch([placement, canvasWidth, canvasHeight, previewScale], () => drawPreview())
+
+// ── Перетаскивание картинки мышью ─────────────────────────────────────────
+const dragging = ref(false)
+let dragStartCellX = 0
+let dragStartCellY = 0
+let dragStartOffsetX = 0
+let dragStartOffsetY = 0
+
+/** Координаты клетки под указателем с учётом object-fit: contain у канваса. */
+function cellFromPreview(event: PointerEvent): { x: number; y: number } | null {
+  const canvas = previewRef.value
+  if (!canvas) return null
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const contentScale = Math.min(rect.width / canvas.width, rect.height / canvas.height)
+  const contentW = canvas.width * contentScale
+  const contentH = canvas.height * contentScale
+  const left = rect.left + (rect.width - contentW) / 2
+  const top = rect.top + (rect.height - contentH) / 2
+  const px = (event.clientX - left) / contentScale
+  const py = (event.clientY - top) / contentScale
+  return { x: px / previewScale.value, y: py / previewScale.value }
+}
+
+function onPreviewPointerDown(event: PointerEvent): void {
+  if (event.button !== 0) return
+  const cell = cellFromPreview(event)
+  if (!cell) return
+  event.preventDefault()
+  dragging.value = true
+  dragStartCellX = cell.x
+  dragStartCellY = cell.y
+  dragStartOffsetX = offsetX.value
+  dragStartOffsetY = offsetY.value
+  previewRef.value?.setPointerCapture(event.pointerId)
+}
+
+function onPreviewPointerMove(event: PointerEvent): void {
+  if (!dragging.value) return
+  const cell = cellFromPreview(event)
+  if (!cell) return
+  offsetX.value = Math.round(dragStartOffsetX + (cell.x - dragStartCellX))
+  offsetY.value = Math.round(dragStartOffsetY + (cell.y - dragStartCellY))
+}
+
+function onPreviewPointerUp(event: PointerEvent): void {
+  if (!dragging.value) return
+  dragging.value = false
+  if (previewRef.value?.hasPointerCapture(event.pointerId)) {
+    previewRef.value.releasePointerCapture(event.pointerId)
+  }
+}
+
+/** Колесо над превью меняет размер картинки (масштаб). */
+function onPreviewWheel(event: WheelEvent): void {
+  event.preventDefault()
+  const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1
+  const nextW = Math.max(1, Math.round(drawWidth.value * factor))
+  const nextH = Math.max(1, Math.round(drawHeight.value * factor))
+  if (keepRatio.value && sourceWidth.value) {
+    drawWidth.value = nextW
+    applyRatioFromWidth()
+  } else {
+    drawWidth.value = nextW
+    drawHeight.value = nextH
+  }
+}
 
 onMounted(async () => {
   previewUrl.value = URL.createObjectURL(props.file)
@@ -202,7 +273,17 @@ async function confirm(): Promise<void> {
 
       <div class="import-layout">
         <div class="import-preview">
-          <canvas ref="previewRef" class="import-canvas" />
+          <canvas
+            ref="previewRef"
+            class="import-canvas"
+            :class="{ dragging }"
+            @pointerdown="onPreviewPointerDown"
+            @pointermove="onPreviewPointerMove"
+            @pointerup="onPreviewPointerUp"
+            @pointercancel="onPreviewPointerUp"
+            @wheel="onPreviewWheel"
+          />
+          <div class="hint">Перетащите картинку мышью, чтобы задать положение. Колесо — масштаб.</div>
           <div class="hint">{{ resultSummary }}</div>
         </div>
 
@@ -265,7 +346,8 @@ async function confirm(): Promise<void> {
             <button @click="fitWidth">Вписать по ширине</button>
             <button @click="fitHeight">По высоте</button>
             <button @click="fitContain">Вписать целиком</button>
-            <button @click="resetPlacement">1:1</button>
+            <button @click="resetPlacement">Как есть (1:1)</button>
+            <button @click="center">По центру</button>
           </div>
 
           <div class="field">

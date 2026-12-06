@@ -799,6 +799,12 @@ label.checkbox {
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
   image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+}
+
+.import-canvas.dragging {
+  cursor: grabbing;
 }
 
 .import-presets {
