@@ -11,6 +11,7 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const dragId = ref<string | null>(null)
 const dragOverId = ref<string | null>(null)
 const thumbs = ref<Record<string, string>>({})
+let thumbTimer: ReturnType<typeof setTimeout> | null = null
 
 const layersTopFirst = computed(() => {
   // revision — ручной триггер: документ хранится в shallowRef, мутации слоёв его не будят.
@@ -72,11 +73,17 @@ function renderThumbs(): void {
 
 watch(
   () => store.revision,
-  () => renderThumbs(),
+  () => {
+    // Превью пересобираем с небольшой задержкой: во время рисования revision
+    // меняется на каждый пиксель, и перерисовка миниатюр каждый раз дорога.
+    if (thumbTimer) clearTimeout(thumbTimer)
+    thumbTimer = setTimeout(renderThumbs, 120)
+  },
   { immediate: true },
 )
 onMounted(() => renderThumbs())
 onBeforeUnmount(() => {
+  if (thumbTimer) clearTimeout(thumbTimer)
   thumbs.value = {}
 })
 
