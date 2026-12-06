@@ -5,7 +5,10 @@ import type { PaletteColor, PixelDocument } from './types'
 export interface ExportOptions {
   cellSize: number
   showGrid: boolean
-  showCodes: boolean
+  /** Подписывать клетки номером цвета из ограниченной палитры схемы. */
+  showNumbers: boolean
+  /** Раскрашивать клетки цветом стразы (иначе только номера на белом). */
+  colorize: boolean
   includeLegend: boolean
   title: string
 }
@@ -13,6 +16,8 @@ export interface ExportOptions {
 export interface UsedColor {
   color: PaletteColor
   count: number
+  /** Порядковый номер цвета в схеме, начиная с 1. */
+  index: number
 }
 
 export interface ExportResult {
@@ -25,24 +30,27 @@ interface ColorCacheEntry {
   color: PaletteColor | null
 }
 
+export interface SchemePalette {
+  /** Ограниченная палитра схемы: использованные цвета с номерами (1..N). */
+  usedColors: UsedColor[]
+  totalBeads: number
+  /** Цвет каждой клетки (null — пустая). */
+  cells: Array<PaletteColor | null>
+  /** Артикул → номер цвета. */
+  indexByCode: Map<string, number>
+}
+
 /**
- * Рисует схему для сборки: клетки с цветом стразы, сетку, артикулы и легенду
- * с количеством бусин каждого цвета.
+ * Строит ограниченную палитру схемы: находит использованные в документе цвета
+ * палитры, считает количество бусин и присваивает каждому номер по порядку
+ * (сначала самые частые). Чистая функция — удобна для тестов.
  */
-export function renderScheme(
-  doc: PixelDocument,
-  palette: PaletteColor[],
-  options: ExportOptions,
-): ExportResult {
-  const cell = Math.max(4, Math.round(options.cellSize))
-  const gridWidth = doc.width * cell
-  const gridHeight = doc.height * cell
+export function buildSchemePalette(doc: PixelDocument, palette: PaletteColor[]): SchemePalette {
   const composite = compositeImageData(doc)
   const source = composite.data
 
   const colorCache = new Map<number, ColorCacheEntry>()
-  const counts = new Map<string, UsedColor>()
-
+  const counts = new Map<string, { color: PaletteColor; count: number }>()
   const cells: Array<PaletteColor | null> = new Array(doc.width * doc.height)
 
   for (let i = 0; i < doc.width * doc.height; i++) {
@@ -70,8 +78,31 @@ export function renderScheme(
     }
   }
 
-  const usedColors = [...counts.values()].sort((a, b) => b.count - a.count)
+  const usedColors: UsedColor[] = [...counts.values()]
+    .sort((a, b) => b.count - a.count)
+    .map((entry, i) => ({ color: entry.color, count: entry.count, index: i + 1 }))
   const totalBeads = usedColors.reduce((sum, entry) => sum + entry.count, 0)
+  const indexByCode = new Map(usedColors.map((entry) => [entry.color.code, entry.index]))
+
+  return { usedColors, totalBeads, cells, indexByCode }
+}
+
+/**
+ * Рисует схему для сборки: клетки с цветом стразы (или только номерами),
+ * сетку и легенду. Цветам присваиваются короткие номера (1, 2, 3…) по
+ * ограниченной палитре — только использованные в схеме цвета. Именно эти
+ * номера подписываются в клетках, а легенда сопоставляет номер с артикулом DMC.
+ */
+export function renderScheme(
+  doc: PixelDocument,
+  palette: PaletteColor[],
+  options: ExportOptions,
+): ExportResult {
+  const cell = Math.max(4, Math.round(options.cellSize))
+  const gridWidth = doc.width * cell
+  const gridHeight = doc.height * cell
+
+  const { usedColors, totalBeads, cells, indexByCode } = buildSchemePalette(doc, palette)
 
   const legendPadding = 16
   const legendItemWidth = 200
@@ -97,26 +128,39 @@ export function renderScheme(
   ctx.fillRect(0, 0, canvas.width, canvas.height)
 
   // Клетки.
-  for (let y = 0; y < doc.height; y++) {
-    for (let x = 0; x < doc.width; x++) {
-      const color = cells[y * doc.width + x]
-      if (!color) continue
-      ctx.fillStyle = color.hex
-      ctx.fillRect(x * cell, y * cell, cell, cell)
-    }
-  }
-
-  // Артикулы внутри клеток.
-  if (options.showCodes && cell >= 18) {
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = `${Math.max(7, Math.min(14, Math.round(cell * 0.3)))}px ui-monospace, monospace`
+  if (options.colorize) {
     for (let y = 0; y < doc.height; y++) {
       for (let x = 0; x < doc.width; x++) {
         const color = cells[y * doc.width + x]
         if (!color) continue
-        ctx.fillStyle = textColorFor({ r: color.rgb[0], g: color.rgb[1], b: color.rgb[2] })
-        ctx.fillText(color.code, x * cell + cell / 2, y * cell + cell / 2)
+        ctx.fillStyle = color.hex
+        ctx.fillRect(x * cell, y * cell, cell, cell)
+      }
+    }
+  }
+
+  // Номера цветов внутри клеток. Номера короткие (1, 2, 3…), поэтому читаются
+  // даже в небольших клетках. Если раскраска выключена — номера обязательны.
+  const drawNumbers = options.showNumbers || !options.colorize
+  if (drawNumbers && cell >= 8 && usedColors.length > 0) {
+    const maxDigits = String(usedColors.length).length
+    const fontSize = Math.max(
+      7,
+      Math.min(cell * 0.72, (cell * 0.82) / (maxDigits * 0.6)),
+    )
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `bold ${fontSize}px ui-monospace, monospace`
+    for (let y = 0; y < doc.height; y++) {
+      for (let x = 0; x < doc.width; x++) {
+        const color = cells[y * doc.width + x]
+        if (!color) continue
+        const index = indexByCode.get(color.code)
+        if (index === undefined) continue
+        ctx.fillStyle = options.colorize
+          ? textColorFor({ r: color.rgb[0], g: color.rgb[1], b: color.rgb[2] })
+          : '#111111'
+        ctx.fillText(String(index), x * cell + cell / 2, y * cell + cell / 2)
       }
     }
   }
@@ -139,7 +183,7 @@ export function renderScheme(
     ctx.stroke()
   }
 
-  // Легенда.
+  // Легенда: номер → артикул DMC и количество бусин.
   if (options.includeLegend) {
     const top = gridHeight
     ctx.strokeStyle = '#d0d0d0'
@@ -163,25 +207,34 @@ export function renderScheme(
     )
 
     const startY = top + legendPadding + legendTitleHeight
-    usedColors.forEach((entry, index) => {
-      const col = index % legendColumns
-      const row = Math.floor(index / legendColumns)
+    usedColors.forEach((entry, i) => {
+      const col = i % legendColumns
+      const row = Math.floor(i / legendColumns)
       const itemX = legendPadding + col * legendItemWidth
       const itemY = startY + row * legendRowHeight
       const swatch = 16
 
-      ctx.fillStyle = entry.color.hex
-      ctx.fillRect(itemX, itemY, swatch, swatch)
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)'
-      ctx.strokeRect(itemX + 0.5, itemY + 0.5, swatch - 1, swatch - 1)
+      // Номер цвета.
+      ctx.fillStyle = '#111111'
+      ctx.font = 'bold 13px ui-monospace, monospace'
+      ctx.fillText(`${entry.index}.`, itemX, itemY + swatch / 2)
 
+      // Образец цвета.
+      const swatchX = itemX + 26
+      ctx.fillStyle = entry.color.hex
+      ctx.fillRect(swatchX, itemY, swatch, swatch)
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)'
+      ctx.strokeRect(swatchX + 0.5, itemY + 0.5, swatch - 1, swatch - 1)
+
+      // Артикул DMC.
       ctx.fillStyle = '#111111'
       ctx.font = 'bold 12px ui-monospace, monospace'
-      ctx.fillText(entry.color.code, itemX + swatch + 6, itemY + swatch / 2)
+      ctx.fillText(entry.color.code, swatchX + swatch + 6, itemY + swatch / 2)
 
+      // Количество.
       ctx.fillStyle = '#555555'
       ctx.font = '12px ui-sans-serif, system-ui, sans-serif'
-      ctx.fillText(`× ${entry.count}`, itemX + swatch + 6 + 46, itemY + swatch / 2)
+      ctx.fillText(`× ${entry.count}`, swatchX + swatch + 6 + 62, itemY + swatch / 2)
     })
   }
 

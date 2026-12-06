@@ -8,7 +8,8 @@ const store = useEditorStore()
 
 const cellSize = ref(24)
 const showGrid = ref(true)
-const showCodes = ref(true)
+const showNumbers = ref(true)
+const colorize = ref(true)
 const includeLegend = ref(true)
 const title = ref('Схема алмазной мозаики')
 
@@ -22,7 +23,8 @@ onMounted(() => {
   const result = store.exportScheme({
     cellSize: 1,
     showGrid: false,
-    showCodes: false,
+    showNumbers: false,
+    colorize: true,
     includeLegend: false,
     title: '',
   })
@@ -40,7 +42,8 @@ async function download(): Promise<void> {
     await store.exportAndDownload({
       cellSize: cellSize.value,
       showGrid: showGrid.value,
-      showCodes: showCodes.value,
+      showNumbers: showNumbers.value,
+      colorize: colorize.value,
       includeLegend: includeLegend.value,
       title: title.value,
     })
@@ -58,7 +61,8 @@ async function download(): Promise<void> {
     <div class="modal">
       <h2>Экспорт схемы</h2>
       <p class="subtitle">
-        PNG с сеткой, артикулами DMC и легендой. Клетка = одна бусина.
+        PNG с сеткой, номерами цветов и легендой. Клетка = одна бусина. Цветам
+        присваиваются короткие номера (1, 2, 3…) по использованным в схеме цветам.
       </p>
 
       <div class="field">
@@ -79,14 +83,20 @@ async function download(): Promise<void> {
       </div>
       <div class="field">
         <label class="checkbox">
-          <input v-model="showCodes" type="checkbox" />
-          Подписывать артикулы в клетках (при клетке от 18 px)
+          <input v-model="showNumbers" type="checkbox" />
+          Подписывать номера цветов в клетках
+        </label>
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          <input v-model="colorize" type="checkbox" />
+          Раскрашивать клетки цветом (иначе только номера на белом фоне)
         </label>
       </div>
       <div class="field">
         <label class="checkbox">
           <input v-model="includeLegend" type="checkbox" />
-          Добавить легенду с количеством бусин
+          Добавить легенду с артикулами и количеством бусин
         </label>
       </div>
 
@@ -98,6 +108,7 @@ async function download(): Promise<void> {
 
       <div class="legend-preview">
         <span v-for="entry in usedColors.slice(0, 24)" :key="entry.color.code" class="legend-chip">
+          <b>{{ entry.index }}</b>
           <i :style="{ backgroundColor: entry.color.hex }" />
           {{ entry.color.code }} × {{ entry.count }}
         </span>
