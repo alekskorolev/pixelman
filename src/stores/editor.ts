@@ -1,0 +1,352 @@
+import { computed, ref, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import { DEFAULT_PALETTE } from '@/core/palette'
+import type { DocumentSnapshot, PaletteColor, PixelDocument, RGBA, ToolId } from '@/core/types'
+import { SnapshotHistory } from '@/core/history'
+import { clamp, nearestPaletteColor } from '@/core/color'
+import {
+  createDocument,
+  createLayer,
+  floodFill,
+  getActiveLayer,
+  linePoints,
+  paintBrush,
+  pickTopColor,
+  restoreDocument,
+  snapshotDocument,
+} from '@/core/document'
+import { loadImageFile, pixelateBitmap } from '@/core/image'
+import { downloadCanvas, renderScheme, type ExportOptions } from '@/core/export'
+
+export interface ImportRequest {
+  targetWidth: number
+  quantize: boolean
+  alphaThreshold: number
+}
+
+interface HistoryMeta {
+  labels: string[]
+  index: number
+}
+
+const TRANSPARENT: RGBA = { r: 0, g: 0, b: 0, a: 0 }
+
+export const useEditorStore = defineStore('editor', () => {
+  const palette = ref<PaletteColor[]>(DEFAULT_PALETTE)
+  const doc = shallowRef<PixelDocument | null>(null)
+  /** Счётчик изменений: shallowRef не отслеживает мутации, поэтому бампаем вручную. */
+  const revision = ref(0)
+
+  const tool = ref<ToolId>('brush')
+  const brushSize = ref(1)
+  const selectedColor = ref<PaletteColor>(
+    DEFAULT_PALETTE.find((color) => color.code === '310') ?? DEFAULT_PALETTE[0],
+  )
+
+  const zoom = ref(12)
+  const showGrid = ref(true)
+  const status = ref('Загрузите изображение или создайте пустую схему')
+
+  const historyMeta = ref<HistoryMeta>({ labels: [], index: -1 })
+  const history = new SnapshotHistory<DocumentSnapshot>(80)
+
+  let strokeActive = false
+  let strokeDirty = false
+  let lastX = -1
+  let lastY = -1
+
+  const canUndo = computed(() => historyMeta.value.index > 0)
+  const canRedo = computed(
+    () => historyMeta.value.index >= 0 && historyMeta.value.index < historyMeta.value.labels.length - 1,
+  )
+  const activeLayer = computed(() => (doc.value ? getActiveLayer(doc.value) : undefined))
+  const docSize = computed(() => (doc.value ? `${doc.value.width} × ${doc.value.height}` : '—'))
+
+  function bump(): void {
+    revision.value += 1
+  }
+
+  function syncHistory(): void {
+    historyMeta.value = { labels: history.labels, index: history.currentIndex }
+  }
+
+  function commit(label: string): void {
+    if (!doc.value) return
+    history.commit(label, snapshotDocument(doc.value))
+    syncHistory()
+  }
+
+  function resetHistory(label: string): void {
+    if (!doc.value) return
+    history.reset(label, snapshotDocument(doc.value))
+    syncHistory()
+  }
+
+  function applySnapshot(snapshot: DocumentSnapshot): void {
+    doc.value = restoreDocument(snapshot)
+    bump()
+    syncHistory()
+  }
+
+  function setZoom(value: number): void {
+    zoom.value = clamp(value, 0.2, 64)
+  }
+
+  function zoomIn(): void {
+    setZoom(zoom.value < 1 ? zoom.value + 0.2 : zoom.value * 1.25)
+  }
+
+  function zoomOut(): void {
+    setZoom(zoom.value <= 1 ? zoom.value - 0.2 : zoom.value / 1.25)
+  }
+
+  function newDocument(width: number, height: number): void {
+    const w = Math.max(1, Math.round(width))
+    const h = Math.max(1, Math.round(height))
+    doc.value = createDocument(w, h)
+    setZoom(clamp(900 / w, 1, 24))
+    resetHistory('Новый документ')
+    bump()
+    status.value = `Создан холст ${w} × ${h}`
+  }
+
+  async function importFile(file: File, request: ImportRequest): Promise<void> {
+    const bitmap = await loadImageFile(file)
+    status.value = 'Обработка изображения…'
+    try {
+      const result = pixelateBitmap(bitmap, palette.value, {
+        targetWidth: request.targetWidth,
+        quantize: request.quantize,
+        alphaThreshold: request.alphaThreshold,
+      })
+      doc.value = result.doc
+      setZoom(clamp(1200 / result.width, 1, 24))
+      resetHistory('Импорт изображения')
+      bump()
+      status.value = `Импортировано: ${result.width} × ${result.height} бусин (исходник ${result.sourceWidth} × ${result.sourceHeight})`
+    } finally {
+      bitmap.close()
+    }
+  }
+
+  function beginStroke(): void {
+    strokeActive = true
+    strokeDirty = false
+    lastX = -1
+    lastY = -1
+  }
+
+  function paintTo(x: number, y: number): void {
+    if (!doc.value) return
+    const layer = getActiveLayer(doc.value)
+    if (!layer) return
+    if (!layer.visible) {
+      status.value = 'Активный слой скрыт — включите его видимость'
+      return
+    }
+    if (layer.opacity <= 0) return
+
+    const color: RGBA =
+      tool.value === 'eraser'
+        ? TRANSPARENT
+        : { r: selectedColor.value.rgb[0], g: selectedColor.value.rgb[1], b: selectedColor.value.rgb[2], a: 255 }
+
+    let changed = false
+    if (lastX < 0) {
+      changed = paintBrush(layer, doc.value.width, doc.value.height, x, y, color, brushSize.value)
+    } else {
+      for (const [px, py] of linePoints(lastX, lastY, x, y)) {
+        if (paintBrush(layer, doc.value.width, doc.value.height, px, py, color, brushSize.value)) {
+          changed = true
+        }
+      }
+    }
+    lastX = x
+    lastY = y
+    if (changed) {
+      strokeDirty = true
+      bump()
+    }
+  }
+
+  function endStroke(): void {
+    if (!strokeActive) return
+    strokeActive = false
+    if (strokeDirty) {
+      commit(tool.value === 'eraser' ? 'Ластик' : 'Кисть')
+      strokeDirty = false
+    }
+  }
+
+  function fillAt(x: number, y: number): void {
+    if (!doc.value) return
+    const layer = getActiveLayer(doc.value)
+    if (!layer || !layer.visible) return
+    const color: RGBA = {
+      r: selectedColor.value.rgb[0],
+      g: selectedColor.value.rgb[1],
+      b: selectedColor.value.rgb[2],
+      a: 255,
+    }
+    if (floodFill(layer, doc.value.width, doc.value.height, x, y, color)) {
+      bump()
+      commit('Заливка')
+    }
+  }
+
+  function pickAt(x: number, y: number): PaletteColor | null {
+    if (!doc.value) return null
+    const picked = pickTopColor(doc.value, x, y)
+    if (!picked || picked.a === 0) {
+      status.value = 'В этой клетке нет цвета'
+      return null
+    }
+    const nearest = nearestPaletteColor(picked, palette.value)
+    selectedColor.value = nearest.color
+    status.value = `Выбран ${nearest.color.code} — ${nearest.color.name}`
+    return nearest.color
+  }
+
+  function addLayer(): void {
+    if (!doc.value) return
+    const layer = createLayer(doc.value.width, doc.value.height, `Слой ${doc.value.layers.length + 1}`)
+    const index = doc.value.layers.findIndex((item) => item.id === doc.value?.activeLayerId)
+    doc.value.layers.splice(index + 1, 0, layer)
+    doc.value.activeLayerId = layer.id
+    bump()
+    commit('Новый слой')
+    status.value = `Добавлен ${layer.name}`
+  }
+
+  function removeLayer(id: string): void {
+    if (!doc.value || doc.value.layers.length <= 1) return
+    const index = doc.value.layers.findIndex((layer) => layer.id === id)
+    if (index < 0) return
+    doc.value.layers.splice(index, 1)
+    if (doc.value.activeLayerId === id) {
+      const next = doc.value.layers[Math.min(index, doc.value.layers.length - 1)]
+      doc.value.activeLayerId = next.id
+    }
+    bump()
+    commit('Удаление слоя')
+  }
+
+  function setActiveLayer(id: string): void {
+    if (!doc.value) return
+    if (!doc.value.layers.some((layer) => layer.id === id)) return
+    doc.value.activeLayerId = id
+    bump()
+  }
+
+  function toggleLayerVisibility(id: string): void {
+    if (!doc.value) return
+    const layer = doc.value.layers.find((item) => item.id === id)
+    if (!layer) return
+    layer.visible = !layer.visible
+    bump()
+    commit(layer.visible ? 'Показать слой' : 'Скрыть слой')
+  }
+
+  function setLayerOpacity(id: string, opacity: number): void {
+    if (!doc.value) return
+    const layer = doc.value.layers.find((item) => item.id === id)
+    if (!layer) return
+    layer.opacity = clamp(opacity, 0, 1)
+    bump()
+  }
+
+  function renameLayer(id: string, name: string): void {
+    if (!doc.value) return
+    const layer = doc.value.layers.find((item) => item.id === id)
+    if (!layer) return
+    const next = name.trim() || layer.name
+    if (next === layer.name) return
+    layer.name = next
+    bump()
+    commit('Переименование слоя')
+  }
+
+  function moveLayer(id: string, direction: -1 | 1): void {
+    if (!doc.value) return
+    const index = doc.value.layers.findIndex((layer) => layer.id === id)
+    const next = index + direction
+    if (index < 0 || next < 0 || next >= doc.value.layers.length) return
+    const [layer] = doc.value.layers.splice(index, 1)
+    doc.value.layers.splice(next, 0, layer)
+    bump()
+    commit('Порядок слоёв')
+  }
+
+  function undo(): void {
+    const state = history.undo()
+    if (state) applySnapshot(state)
+  }
+
+  function redo(): void {
+    const state = history.redo()
+    if (state) applySnapshot(state)
+  }
+
+  function jumpTo(index: number): void {
+    const state = history.jumpTo(index)
+    if (state) applySnapshot(state)
+  }
+
+  function exportScheme(options: ExportOptions): ReturnType<typeof renderScheme> | null {
+    if (!doc.value) return null
+    return renderScheme(doc.value, palette.value, options)
+  }
+
+  async function exportAndDownload(options: ExportOptions): Promise<void> {
+    const result = exportScheme(options)
+    if (!result) return
+    const stamp = new Date().toISOString().slice(0, 10)
+    await downloadCanvas(result.canvas, `pixelman-${result.canvas.width}x${result.canvas.height}-${stamp}.png`)
+    status.value = `Схема сохранена: ${result.usedColors.length} цветов, ${result.totalBeads} бусин`
+  }
+
+  function setStatus(message: string): void {
+    status.value = message
+  }
+
+  return {
+    palette,
+    doc,
+    revision,
+    tool,
+    brushSize,
+    selectedColor,
+    zoom,
+    showGrid,
+    status,
+    historyMeta,
+    canUndo,
+    canRedo,
+    activeLayer,
+    docSize,
+    newDocument,
+    importFile,
+    beginStroke,
+    paintTo,
+    endStroke,
+    fillAt,
+    pickAt,
+    addLayer,
+    removeLayer,
+    setActiveLayer,
+    toggleLayerVisibility,
+    setLayerOpacity,
+    renameLayer,
+    moveLayer,
+    undo,
+    redo,
+    jumpTo,
+    setZoom,
+    zoomIn,
+    zoomOut,
+    exportScheme,
+    exportAndDownload,
+    setStatus,
+    commit,
+  }
+})

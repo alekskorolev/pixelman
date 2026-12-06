@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useEditorStore } from '@/stores/editor'
+import CanvasView from '@/components/CanvasView.vue'
+import ToolBar from '@/components/ToolBar.vue'
+import PalettePanel from '@/components/PalettePanel.vue'
+import LayersPanel from '@/components/LayersPanel.vue'
+import HistoryPanel from '@/components/HistoryPanel.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import ExportDialog from '@/components/ExportDialog.vue'
+
+const store = useEditorStore()
+
+type TabId = 'palette' | 'layers' | 'history'
+const rightTab = ref<TabId>('palette')
+
+const fileInput = ref<HTMLInputElement | null>(null)
+const pendingFile = ref<File | null>(null)
+const showExport = ref(false)
+const showNew = ref(false)
+const newWidth = ref(64)
+const newHeight = ref(64)
+
+function openFilePicker(): void {
+  fileInput.value?.click()
+}
+
+function onFileChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  pendingFile.value = file
+}
+
+function closeImport(): void {
+  pendingFile.value = null
+  rightTab.value = 'palette'
+}
+
+function createNew(): void {
+  store.newDocument(newWidth.value, newHeight.value)
+  showNew.value = false
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  if (
+    target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  ) {
+    return
+  }
+
+  const mod = event.ctrlKey || event.metaKey
+  if (mod && event.key.toLowerCase() === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) store.redo()
+    else store.undo()
+    return
+  }
+  if (mod && event.key.toLowerCase() === 'y') {
+    event.preventDefault()
+    store.redo()
+    return
+  }
+  if (mod) return
+
+  switch (event.key.toLowerCase()) {
+    case 'b':
+      store.tool = 'brush'
+      break
+    case 'e':
+      store.tool = 'eraser'
+      break
+    case 'i':
+      store.tool = 'picker'
+      break
+    case 'g':
+      store.tool = 'fill'
+      break
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+</script>
+
+<template>
+  <div class="app">
+    <header class="app-header">
+      <div class="brand">
+        Pixelman <small>схемы для алмазной мозаики</small>
+      </div>
+
+      <span class="doc-size">{{ store.docSize }}</span>
+
+      <div class="header-spacer" />
+
+      <button title="Отменить (Ctrl+Z)" :disabled="!store.canUndo" @click="store.undo()">↶</button>
+      <button title="Повторить (Ctrl+Shift+Z)" :disabled="!store.canRedo" @click="store.redo()">
+        ↷
+      </button>
+
+      <button @click="showNew = true">Новый</button>
+      <button @click="openFilePicker">Импорт…</button>
+      <button class="primary" :disabled="!store.doc" @click="showExport = true">Экспорт…</button>
+
+      <input
+        ref="fileInput"
+        type="file"
+        accept="image/*"
+        style="display: none"
+        @change="onFileChange"
+      />
+    </header>
+
+    <main class="app-main">
+      <ToolBar />
+      <CanvasView />
+
+      <aside class="sidebar">
+        <div class="tabs">
+          <button
+            class="tab"
+            :class="{ active: rightTab === 'palette' }"
+            @click="rightTab = 'palette'"
+          >
+            Палитра
+          </button>
+          <button
+            class="tab"
+            :class="{ active: rightTab === 'layers' }"
+            @click="rightTab = 'layers'"
+          >
+            Слои
+          </button>
+          <button
+            class="tab"
+            :class="{ active: rightTab === 'history' }"
+            @click="rightTab = 'history'"
+          >
+            История
+          </button>
+        </div>
+
+        <PalettePanel v-if="rightTab === 'palette'" />
+        <LayersPanel v-else-if="rightTab === 'layers'" />
+        <HistoryPanel v-else />
+      </aside>
+    </main>
+
+    <footer class="statusbar">
+      <span class="status-text">{{ store.status }}</span>
+      <span class="spacer" />
+      <span>Кисть <span class="kbd">B</span></span>
+      <span>Ластик <span class="kbd">E</span></span>
+      <span>Пипетка <span class="kbd">I</span></span>
+      <span>Заливка <span class="kbd">G</span></span>
+      <span>Масштаб <span class="kbd">Ctrl</span> + колесо</span>
+    </footer>
+
+    <ImportDialog v-if="pendingFile" :file="pendingFile" @close="closeImport" />
+
+    <ExportDialog v-if="showExport" @close="showExport = false" />
+
+    <div v-if="showNew" class="modal-backdrop" @click.self="showNew = false">
+      <div class="modal">
+        <h2>Новый холст</h2>
+        <p class="subtitle">
+          Размер задаётся в бусинах. Например, 64 × 64 — компактная схема, 120 × 160 — крупная.
+        </p>
+        <div class="field-row">
+          <div class="field">
+            <label>Ширина (бусин)</label>
+            <input v-model.number="newWidth" type="number" min="1" max="1000" />
+          </div>
+          <div class="field">
+            <label>Высота (бусин)</label>
+            <input v-model.number="newHeight" type="number" min="1" max="1000" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button @click="showNew = false">Отмена</button>
+          <button class="primary" @click="createNew">Создать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
