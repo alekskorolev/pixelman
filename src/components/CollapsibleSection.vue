@@ -7,10 +7,15 @@ const isOpen = ref(props.open)
 
 <template>
   <section class="section" :class="{ collapsed: !isOpen }">
-    <button class="section-head" type="button" @click="isOpen = !isOpen">
-      <span class="section-caret">▾</span>
-      <span class="section-title">{{ title }}</span>
-    </button>
+    <div class="section-head">
+      <button class="section-toggle" type="button" @click="isOpen = !isOpen">
+        <span class="section-caret">▾</span>
+        <span class="section-title">{{ title }}</span>
+      </button>
+      <div class="section-actions" @click.stop>
+        <slot name="actions" />
+      </div>
+    </div>
     <div v-show="isOpen" class="section-body">
       <slot />
     </div>

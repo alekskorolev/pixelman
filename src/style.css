@@ -315,8 +315,17 @@ label.checkbox {
 .section-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   width: 100%;
+  padding: 0 6px 0 0;
+}
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
   padding: 9px 12px;
   background: transparent;
   border: none;
@@ -329,8 +338,21 @@ label.checkbox {
   text-align: left;
 }
 
-.section-head:hover {
+.section-toggle:hover {
   background: var(--panel-2);
+}
+
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.section-actions .icon-button {
+  font-size: 13px;
+  padding: 2px 5px;
+  min-width: 24px;
 }
 
 .section-caret {
@@ -403,10 +425,6 @@ label.checkbox {
   flex: 0 0 auto;
 }
 
-.selected-color .meta {
-  min-width: 0;
-}
-
 .selected-color .code {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -418,6 +436,24 @@ label.checkbox {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.picker-button {
+  flex: 0 0 auto;
+  min-width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  font-size: 15px;
+}
+
+.picker-button.active {
+  background: var(--accent-soft);
+  border-color: rgba(90, 162, 255, 0.5);
+  color: #bfd9ff;
+}
+
+.picker-hint {
+  margin: -4px 0 12px;
 }
 
 .palette-grid {

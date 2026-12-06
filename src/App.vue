@@ -125,11 +125,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <CanvasView />
 
       <aside class="sidebar">
-        <CollapsibleSection title="Слои">
-          <LayersPanel />
-        </CollapsibleSection>
         <CollapsibleSection title="Палитра">
           <PalettePanel />
+        </CollapsibleSection>
+        <CollapsibleSection title="Слои">
+          <template #actions>
+            <button
+              class="icon-button"
+              title="Добавить слой"
+              aria-label="Добавить слой"
+              @click="store.addLayer()"
+            >
+              ＋
+            </button>
+            <button
+              class="icon-button"
+              title="Импортировать изображение слоем"
+              aria-label="Импортировать изображение слоем"
+              :disabled="!store.doc"
+              @click="openFilePicker('layer')"
+            >
+              🖼
+            </button>
+            <button
+              class="icon-button"
+              title="Удалить активный слой"
+              aria-label="Удалить активный слой"
+              :disabled="!store.doc || store.doc.layers.length <= 1"
+              @click="store.doc && store.removeLayer(store.doc.activeLayerId)"
+            >
+              🗑
+            </button>
+          </template>
+          <LayersPanel />
         </CollapsibleSection>
         <CollapsibleSection title="История" :open="false">
           <HistoryPanel />

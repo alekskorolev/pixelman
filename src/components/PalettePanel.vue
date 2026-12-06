@@ -20,6 +20,10 @@ function select(color: PaletteColor): void {
     store.tool = 'brush'
   }
 }
+
+function togglePicker(): void {
+  store.tool = store.tool === 'picker' ? 'brush' : 'picker'
+}
 </script>
 
 <template>
@@ -30,6 +34,18 @@ function select(color: PaletteColor): void {
         <div class="code">{{ store.selectedColor.code }}</div>
         <div class="name">{{ store.selectedColor.name }}</div>
       </div>
+      <button
+        class="icon-button picker-button"
+        :class="{ active: store.tool === 'picker' }"
+        :title="'Пипетка: взять цвет с холста (по верхнему видимому слою)'"
+        aria-label="Пипетка"
+        @click="togglePicker"
+      >
+        <span class="glyph">◉</span>
+      </button>
+    </div>
+    <div v-if="store.tool === 'picker'" class="hint picker-hint">
+      Пипетка активна — кликните по холсту, цвет возьмётся из верхнего видимого слоя.
     </div>
 
     <div class="panel-section">

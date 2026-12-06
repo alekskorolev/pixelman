@@ -119,16 +119,6 @@ function onDragEnd(): void {
 
 <template>
   <div class="panel">
-    <div class="history-actions">
-      <button @click="store.addLayer()">+ Слой</button>
-      <button
-        :disabled="!store.doc || store.doc.layers.length <= 1"
-        @click="store.doc && store.removeLayer(store.doc.activeLayerId)"
-      >
-        Удалить
-      </button>
-    </div>
-
     <div class="layer-list">
       <div
         v-for="layer in layersTopFirst"
