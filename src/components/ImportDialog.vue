@@ -12,7 +12,6 @@ const store = useEditorStore()
 
 const sourceWidth = ref(0)
 const sourceHeight = ref(0)
-const sourceRatio = ref(1)
 const canvasWidth = ref(100)
 const canvasHeight = ref(100)
 const drawWidth = ref(100)
@@ -140,7 +139,6 @@ onMounted(async () => {
     const bitmap = await createImageBitmap(props.file)
     sourceWidth.value = bitmap.width
     sourceHeight.value = bitmap.height
-    sourceRatio.value = bitmap.height / bitmap.width
     bitmap.close()
 
     if (isLayer.value && doc.value) {
@@ -148,7 +146,10 @@ onMounted(async () => {
       canvasHeight.value = doc.value.height
     } else {
       canvasWidth.value = Math.min(120, Math.max(8, sourceWidth.value))
-      canvasHeight.value = Math.max(1, Math.round(canvasWidth.value * sourceRatio.value))
+      canvasHeight.value = Math.max(
+        1,
+        Math.round(canvasWidth.value * (sourceHeight.value / sourceWidth.value)),
+      )
     }
     resetPlacement()
 

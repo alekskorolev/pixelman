@@ -57,7 +57,9 @@ export const useEditorStore = defineStore('editor', () => {
 
   const historyMeta = ref<HistoryMeta>({ labels: [], index: -1 })
   const historyRevision = ref(0)
-  const historyPreviews = ref<Array<{ index: number; canvas: HTMLCanvasElement }>>([])
+  // shallowRef: канвасы не должны оборачиваться в реактивные прокси, иначе
+  // нативные методы вроде toDataURL() падают с Illegal invocation.
+  const historyPreviews = shallowRef<Array<{ index: number; canvas: HTMLCanvasElement }>>([])
   const history = new SnapshotHistory<DocumentSnapshot>(80)
 
   let strokeActive = false
