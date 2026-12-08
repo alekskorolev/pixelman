@@ -12,6 +12,9 @@ jobs:
   bundle:
     name: ${{ matrix.label }} bundle
     runs-on: ${{ matrix.os }}
+    permissions:
+      # Нужно, чтобы tauri-action мог создать релиз на пуш тега.
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +60,6 @@ jobs:
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Pixelman {0}', github.ref_name) || '' }}
           releaseDraft: true
           prerelease: false
-          includeDebug: false
-          includeRelease: true
 
       - name: Upload installers
         uses: actions/upload-artifact@v7
