@@ -116,7 +116,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <button @click="showNew = true">Новый</button>
       <button :disabled="!store.doc" @click="store.saveProject()">Сохранить</button>
-      <button :disabled="!store.doc" @click="pxmInput?.click()">Открыть</button>
+      <button @click="pxmInput?.click()">Открыть</button>
       <button @click="openFilePicker('new')">Импорт…</button>
       <button :disabled="!store.doc" @click="openFilePicker('layer')">Импорт слоя…</button>
       <button class="primary" :disabled="!store.doc" @click="showExport = true">Экспорт…</button>
