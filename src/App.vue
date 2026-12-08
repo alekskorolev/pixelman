@@ -21,9 +21,11 @@ const newWidth = ref(64)
 const newHeight = ref(64)
 const pxmInput = ref<HTMLInputElement | null>(null)
 
-function openFilePicker(mode: 'new' | 'layer' = 'new'): void {
-  pendingMode.value = mode
-  fileInput.value?.click()
+function onPxmChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) store.confirmWithUnsavedChanges(() => store.openProject(file!))
 }
 
 function onFileChange(event: Event): void {
@@ -34,20 +36,27 @@ function onFileChange(event: Event): void {
   pendingFile.value = file
 }
 
-function onPxmChange(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) store.openProject(file)
+function openFilePicker(mode: 'new' | 'layer' = 'new'): void {
+  if (mode === 'new') {
+    store.confirmWithUnsavedChanges(() => { showNew.value = true })
+  } else {
+    store.confirmWithUnsavedChanges(() => {
+      pendingMode.value = 'layer'
+      fileInput.value?.click()
+    })
+  }
+}
+
+function openPxmPicker(): void {
+  pxmInput.value?.click()
+}
+
+function showNewCanvas(): void {
+  showNew.value = true
 }
 
 function closeImport(): void {
   pendingFile.value = null
-}
-
-function createNew(): void {
-  store.newDocument(newWidth.value, newHeight.value)
-  showNew.value = false
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -114,11 +123,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         ↷
       </button>
 
-      <button @click="showNew = true">Новый</button>
+      <button @click="store.confirmWithUnsavedChanges(showNewCanvas)">Новый</button>
       <button :disabled="!store.doc" @click="store.saveProject()">Сохранить</button>
-      <button @click="pxmInput?.click()">Открыть</button>
-      <button @click="openFilePicker('new')">Импорт…</button>
-      <button :disabled="!store.doc" @click="openFilePicker('layer')">Импорт слоя…</button>
+      <button @click="store.confirmWithUnsavedChanges(openPxmPicker)">Открыть</button>
+      <button :disabled="!store.doc" @click="store.confirmWithUnsavedChanges(() => openFilePicker('new'))">Импорт…</button>
+      <button :disabled="!store.doc" @click="store.confirmWithUnsavedChanges(() => openFilePicker('layer'))">Импорт слоя…</button>
       <button class="primary" :disabled="!store.doc" @click="showExport = true">Экспорт…</button>
 
       <input
@@ -202,6 +211,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <ExportDialog v-if="showExport" @close="showExport = false" />
 
+    <div v-if="store.hasPendingAction" class="modal-backdrop" @click.self="store.cancelPendingAction()">
+      <div class="modal">
+        <h2>Несохранённые изменения</h2>
+        <p class="subtitle">В документе есть несохранённые изменения. Что сделать?</p>
+        <div class="modal-actions">
+          <button class="primary" @click="store.saveProject(); store.executePendingAction()">Сохранить</button>
+          <button @click="store.executePendingAction()">Не сохранять</button>
+          <button @click="store.cancelPendingAction()">Отмена</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="showNew" class="modal-backdrop" @click.self="showNew = false">
       <div class="modal">
         <h2>Новый холст</h2>
@@ -220,7 +241,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <div class="modal-actions">
           <button @click="showNew = false">Отмена</button>
-          <button class="primary" @click="createNew">Создать</button>
+          <button class="primary" @click="store.newDocument(newWidth, newHeight); showNew = false">Создать</button>
         </div>
       </div>
     </div>

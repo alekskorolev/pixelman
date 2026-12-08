@@ -64,6 +64,24 @@ describe('App', () => {
     expect(openBtn.attributes('disabled')).toBeUndefined()
   })
 
+  it('показывает модалку при попытке заменить документ с несохранёнными изменениями', async () => {
+    const { wrapper } = mountApp()
+    const store = useEditorStore()
+    store.newDocument(8, 8)
+    // Нарисуем что-нибудь, чтобы появились несохранённые изменения
+    store.selectedColor = store.palette.find((c) => c.code === '310')!
+    store.beginStroke()
+    store.paintTo(0, 0)
+    store.endStroke()
+    expect(store.hasUnsavedChanges).toBe(true)
+
+    // Нажмём «Открыть» — должна появиться модалка
+    const openBtn = wrapper.findAll('.app-header button').find((b) => b.text() === 'Открыть')!
+    await openBtn.trigger('click')
+    expect(wrapper.find('.modal-backdrop').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Несохранённые изменения')
+  })
+
   it('горячая клавиша B (event.code) переключает на кисть независимо от раскладки', async () => {
     const { wrapper } = mountApp()
     const store = useEditorStore()

@@ -55,6 +55,10 @@ export const useEditorStore = defineStore('editor', () => {
   const zoom = ref(12)
   const showGrid = ref(true)
   const status = ref('Загрузите изображение или создайте пустую схему')
+  /** Флаг несохранённых изменений: при замене документа — показывать предупреждение. */
+  const hasUnsavedChanges = ref(false)
+  /** Отложенное действие, которое выполнится после подтверждения в модалке. */
+  const pendingAction = ref<(() => void) | null>(null)
 
   const historyMeta = ref<HistoryMeta>({ labels: [], index: -1 })
   const historyRevision = ref(0)
@@ -74,6 +78,7 @@ export const useEditorStore = defineStore('editor', () => {
   )
   const activeLayer = computed(() => (doc.value ? getActiveLayer(doc.value) : undefined))
   const docSize = computed(() => (doc.value ? `${doc.value.width} × ${doc.value.height}` : '—'))
+  const hasPendingAction = computed(() => pendingAction.value !== null)
 
   function bump(): void {
     revision.value += 1
@@ -155,6 +160,7 @@ export const useEditorStore = defineStore('editor', () => {
     const w = Math.max(1, Math.round(width))
     const h = Math.max(1, Math.round(height))
     doc.value = createDocument(w, h)
+    hasUnsavedChanges.value = false
     setZoom(clamp(900 / w, 1, 24))
     resetHistory('Новый документ')
     bump()
@@ -173,6 +179,7 @@ export const useEditorStore = defineStore('editor', () => {
         alphaThreshold: request.alphaThreshold,
       })
       doc.value = result.doc
+      hasUnsavedChanges.value = false
       setZoom(clamp(1200 / result.width, 1, 24))
       resetHistory('Импорт изображения')
       bump()
@@ -247,6 +254,7 @@ export const useEditorStore = defineStore('editor', () => {
     lastY = y
     if (changed) {
       strokeDirty = true
+      hasUnsavedChanges.value = true
       bump()
     }
   }
@@ -271,6 +279,7 @@ export const useEditorStore = defineStore('editor', () => {
       a: 255,
     }
     if (floodFill(layer, doc.value.width, doc.value.height, x, y, color)) {
+      hasUnsavedChanges.value = true
       bump()
       commit('Заливка')
     }
@@ -295,6 +304,7 @@ export const useEditorStore = defineStore('editor', () => {
     const index = doc.value.layers.findIndex((item) => item.id === doc.value?.activeLayerId)
     doc.value.layers.splice(index + 1, 0, layer)
     doc.value.activeLayerId = layer.id
+    hasUnsavedChanges.value = true
     bump()
     commit('Новый слой')
     status.value = `Добавлен ${layer.name}`
@@ -305,6 +315,7 @@ export const useEditorStore = defineStore('editor', () => {
     const index = doc.value.layers.findIndex((layer) => layer.id === id)
     if (index < 0) return
     doc.value.layers.splice(index, 1)
+    hasUnsavedChanges.value = true
     if (doc.value.activeLayerId === id) {
       const next = doc.value.layers[Math.min(index, doc.value.layers.length - 1)]
       doc.value.activeLayerId = next.id
@@ -325,6 +336,7 @@ export const useEditorStore = defineStore('editor', () => {
     const layer = doc.value.layers.find((item) => item.id === id)
     if (!layer) return
     layer.visible = !layer.visible
+    hasUnsavedChanges.value = true
     bump()
     commit(layer.visible ? 'Показать слой' : 'Скрыть слой')
   }
@@ -334,6 +346,7 @@ export const useEditorStore = defineStore('editor', () => {
     const layer = doc.value.layers.find((item) => item.id === id)
     if (!layer) return
     layer.opacity = clamp(opacity, 0, 1)
+    hasUnsavedChanges.value = true
     bump()
   }
 
@@ -344,6 +357,7 @@ export const useEditorStore = defineStore('editor', () => {
     const next = name.trim() || layer.name
     if (next === layer.name) return
     layer.name = next
+    hasUnsavedChanges.value = true
     bump()
     commit('Переименование слоя')
   }
@@ -355,6 +369,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (index < 0 || next < 0 || next >= doc.value.layers.length) return
     const [layer] = doc.value.layers.splice(index, 1)
     doc.value.layers.splice(next, 0, layer)
+    hasUnsavedChanges.value = true
     bump()
     commit('Порядок слоёв')
   }
@@ -371,6 +386,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (from < 0 || to < 0) return
     const [layer] = layers.splice(from, 1)
     layers.splice(to, 0, layer)
+    hasUnsavedChanges.value = true
     bump()
     commit('Порядок слоёв')
   }
@@ -387,7 +403,10 @@ export const useEditorStore = defineStore('editor', () => {
 
   function jumpTo(index: number): void {
     const state = history.jumpTo(index)
-    if (state) applySnapshot(state)
+    if (state) {
+      hasUnsavedChanges.value = true
+      applySnapshot(state)
+    }
   }
 
   function exportScheme(options: ExportOptions): ReturnType<typeof renderScheme> | null {
@@ -408,6 +427,31 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
+   * Запрашивает подтверждение перед заменой документа.
+   * Если unsaved changes нет — выполняет action сразу.
+   * Если есть — запоминает action в pendingAction (App.vue покажет модалку).
+   */
+  function confirmWithUnsavedChanges(action: () => void): void {
+    if (hasUnsavedChanges.value) {
+      pendingAction.value = action
+    } else {
+      action()
+    }
+  }
+
+  /** Выполняет отложенное действие после подтверждения в модалке. */
+  function executePendingAction(): void {
+    const action = pendingAction.value
+    pendingAction.value = null
+    if (action) action()
+  }
+
+  /** Отменяет отложенное действие. */
+  function cancelPendingAction(): void {
+    pendingAction.value = null
+  }
+
+  /**
    * Сохраняет текущий документ в файл `.pxm` через браузерный Download.
    */
   function saveProject(): void {
@@ -423,6 +467,7 @@ export const useEditorStore = defineStore('editor', () => {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
+    hasUnsavedChanges.value = false
     status.value = 'Проект сохранён'
   }
 
@@ -438,6 +483,7 @@ export const useEditorStore = defineStore('editor', () => {
       try {
         const restored = deserializeProject(text)
         doc.value = restored
+        hasUnsavedChanges.value = false
         resetHistory('Открыт проект')
         bump()
         setZoom(clamp(1200 / restored.width, 1, 24))
@@ -495,5 +541,10 @@ export const useEditorStore = defineStore('editor', () => {
     commit,
     saveProject,
     openProject,
+    hasUnsavedChanges,
+    hasPendingAction,
+    confirmWithUnsavedChanges,
+    executePendingAction,
+    cancelPendingAction,
   }
 })
