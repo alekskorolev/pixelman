@@ -19,6 +19,7 @@ const showExport = ref(false)
 const showNew = ref(false)
 const newWidth = ref(64)
 const newHeight = ref(64)
+const pxmInput = ref<HTMLInputElement | null>(null)
 
 function openFilePicker(mode: 'new' | 'layer' = 'new'): void {
   pendingMode.value = mode
@@ -31,6 +32,13 @@ function onFileChange(event: Event): void {
   input.value = ''
   if (!file) return
   pendingFile.value = file
+}
+
+function onPxmChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) store.openProject(file)
 }
 
 function closeImport(): void {
@@ -107,6 +115,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </button>
 
       <button @click="showNew = true">Новый</button>
+      <button :disabled="!store.doc" @click="store.saveProject()">Сохранить</button>
+      <button :disabled="!store.doc" @click="pxmInput?.click()">Открыть</button>
       <button @click="openFilePicker('new')">Импорт…</button>
       <button :disabled="!store.doc" @click="openFilePicker('layer')">Импорт слоя…</button>
       <button class="primary" :disabled="!store.doc" @click="showExport = true">Экспорт…</button>
@@ -117,6 +127,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         accept="image/*"
         style="display: none"
         @change="onFileChange"
+      />
+
+      <input
+        ref="pxmInput"
+        type="file"
+        accept=".pxm,application/json"
+        style="display: none"
+        @change="onPxmChange"
       />
     </header>
 

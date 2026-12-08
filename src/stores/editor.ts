@@ -23,6 +23,7 @@ import {
   type Placement,
 } from '@/core/image'
 import { downloadCanvas, renderScheme, type ExportOptions } from '@/core/export'
+import { serializeProject, deserializeProject } from '@/core/serialize'
 
 export interface ImportRequest {
   canvasWidth: number
@@ -406,6 +407,49 @@ export const useEditorStore = defineStore('editor', () => {
     status.value = message
   }
 
+  /**
+   * Сохраняет текущий документ в файл `.pxm` через браузерный Download.
+   */
+  function saveProject(): void {
+    if (!doc.value) return
+    const json = serializeProject(doc.value)
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const stamp = new Date().toISOString().slice(0, 10)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `project-${stamp}.pxm`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    status.value = 'Проект сохранён'
+  }
+
+  /**
+   * Открывает файл `.pxm` из диалога выбора файла и загружает документ.
+   * Сбрасывает историю к одному шагу с новым документом.
+   */
+  function openProject(file: File): void {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : reader.result?.toString()
+      if (!text) return
+      try {
+        const restored = deserializeProject(text)
+        doc.value = restored
+        resetHistory('Открыт проект')
+        bump()
+        setZoom(clamp(1200 / restored.width, 1, 24))
+        status.value = `Открыт проект: ${restored.width} × ${restored.height}, ${restored.layers.length} слоёв`
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        status.value = `Ошибка открытия: ${message}`
+      }
+    }
+    reader.readAsText(file)
+  }
+
   return {
     palette,
     doc,
@@ -449,5 +493,7 @@ export const useEditorStore = defineStore('editor', () => {
     exportAndDownload,
     setStatus,
     commit,
+    saveProject,
+    openProject,
   }
 })
