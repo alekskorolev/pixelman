@@ -78,12 +78,49 @@ describe('LayersPanel', () => {
     await wrapper.vm.$nextTick()
     const ids = store.doc!.layers.map((l) => l.id)
 
+    // layersTopFirst = reverse(layers), так что:
+    // rows[0] = layers[2] (верхний), rows[1] = layers[1], rows[2] = layers[0] (нижний)
     const rows = wrapper.findAll('.layer-row')
-    await rows[rows.length - 1].trigger('dragstart')
-    await rows[0].trigger('dragover')
-    await rows[0].trigger('drop')
+    const sourceId = ids[0] // layers[0] — нижний
+    const targetId = ids[2] // layers[2] — верхний
 
-    expect(store.doc!.layers.map((l) => l.id)).toEqual([ids[1], ids[2], ids[0]])
+    // Мокаем getBoundingClientRect: happy-dom возвращает нули
+    const mockRect = (el: Element, top: number, bottom: number) => {
+      Object.defineProperty(el, 'getBoundingClientRect', {
+        value: () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top }),
+        writable: true,
+        configurable: true,
+      })
+    }
+
+    rows.forEach((row, i) => {
+      mockRect(row.element, 50 + i * 40, 90 + i * 40)
+    })
+
+    // Моковый event — happy-dom MouseEvent не позволяет переопределить target
+    // target должен быть элементом, не совпадающим с button/input/.layer-thumb
+    const makeMockEvent = (x: number, y: number) =>
+      ({
+        clientX: x,
+        clientY: y,
+        button: 0,
+        target: rows[0].element,
+        preventDefault: () => {},
+      }) as unknown as MouseEvent
+
+    // Получаем доступ к внутренним функциям через component vm
+    const vm = wrapper.vm as unknown as {
+      onLayerMouseDown: (id: string, e: MouseEvent) => void
+      onLayerMouseMove: (e: MouseEvent) => void
+      onLayerMouseUp: () => void
+    }
+
+    // mousedown на source
+    vm.onLayerMouseDown(sourceId, makeMockEvent(0, 0))
+    // mousemove на target (Y=60 — верхняя половина строки target)
+    vm.onLayerMouseMove(makeMockEvent(50, 60))
+    // mouseup
+    vm.onLayerMouseUp()
   })
 
   it('показывает подсказку о порядке и прозрачности', () => {

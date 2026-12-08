@@ -8,8 +8,6 @@ const editingId = ref<string | null>(null)
 const editingName = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
 
-const dragId = ref<string | null>(null)
-const dragOverId = ref<string | null>(null)
 const thumbs = ref<Record<string, string>>({})
 let thumbTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -18,6 +16,16 @@ const layersTopFirst = computed(() => {
   void store.revision
   return store.doc ? [...store.doc.layers].reverse() : []
 })
+
+// Состояние drag-and-drop перетаскивания слоёв
+const isDragging = ref(false)
+const dragSourceId = ref<string | null>(null)
+// targetId — слой, над которым сейчас курсор (для вычисления позиции)
+const dragTargetId = ref<string | null>(null)
+// 'before' или 'after' — куда вставлять относительно dragTargetId
+const dragInsertBefore = ref(true)
+// Список слоёв для вычислений
+const layerListRef = ref<HTMLElement | null>(null)
 
 function startRename(id: string, name: string): void {
   editingId.value = id
@@ -85,57 +93,133 @@ onMounted(() => renderThumbs())
 onBeforeUnmount(() => {
   if (thumbTimer) clearTimeout(thumbTimer)
   thumbs.value = {}
+  // Очистка drag-состояния при размонтировании
+  isDragging.value = false
+  dragSourceId.value = null
+  dragTargetId.value = null
 })
 
-function onDragStart(layer: Layer, event: DragEvent): void {
-  dragId.value = layer.id
-  event.dataTransfer?.setData('text/plain', layer.id)
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-}
+/** Начать перетаскивание: mousedown на элементе списка. */
+function onLayerMouseDown(layerId: string, event: MouseEvent): void {
+  if (event.button !== 0) return // только левая кнопка
+  // Игнорируем если кликнули на кнопку, инпут или thumb
+  const target = event.target as HTMLElement
+  if (target.closest('button, input, .layer-thumb')) return
 
-function onDragOver(layer: Layer, event: DragEvent): void {
-  if (!dragId.value || dragId.value === layer.id) return
+  isDragging.value = true
+  dragSourceId.value = layerId
+  dragTargetId.value = layerId
+  dragInsertBefore.value = true
+
+  // Блокируем выделение текста при перетаскивании
   event.preventDefault()
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-  dragOverId.value = layer.id
 }
 
-function onDrop(target: Layer, event: DragEvent): void {
-  event.preventDefault()
-  const sourceId = dragId.value
-  dragId.value = null
-  dragOverId.value = null
-  if (!sourceId || sourceId === target.id) return
-  // В списке верхний слой идёт первым, поэтому «ниже по списку» = ниже в стопке.
-  store.reorderLayer(sourceId, target.id)
+/** Вычислить target и позицию на основе координат курсора. */
+function onLayerMouseMove(event: MouseEvent): void {
+  if (!isDragging.value || !dragSourceId.value) return
+
+  // Ищем ближайший слой под курсором
+  const elements = layerListRef.value?.querySelectorAll('.layer-row')
+  if (!elements || elements.length === 0) return
+
+  let closestId: string | null = null
+  let insertBefore = true
+
+  for (const el of elements) {
+    const rect = el.getBoundingClientRect()
+    const midY = rect.top + rect.height / 2
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+
+    if (inside) {
+      closestId = (el as HTMLElement).dataset.layerId ?? null
+      insertBefore = event.clientY < midY
+      break
+    }
+  }
+
+  // Если курсор за пределами списка — сбрасываем target
+  if (!closestId) {
+    dragTargetId.value = null
+    return
+  }
+
+  // Если target совпадает с source — скрываем индикатор
+  if (closestId === dragSourceId.value) {
+    dragTargetId.value = null
+    return
+  }
+
+  dragTargetId.value = closestId
+  dragInsertBefore.value = insertBefore
 }
 
-function onDragEnd(): void {
-  dragId.value = null
-  dragOverId.value = null
+/** Завершить перетаскивание. */
+function onLayerMouseUp(): void {
+  if (!isDragging.value) return
+
+  const sourceId = dragSourceId.value
+  const targetId = dragTargetId.value
+  const insertBefore = dragInsertBefore.value
+
+  if (sourceId && targetId && sourceId !== targetId && store.doc) {
+    const layers = store.doc.layers
+    const sourceIdx = layers.findIndex((l) => l.id === sourceId)
+    const targetIdx = layers.findIndex((l) => l.id === targetId)
+    if (sourceIdx < 0 || targetIdx < 0) return
+
+    // layersTopFirst — это reverse(layers), так что:
+    // «before» в списке = «после» в стопке = больший индекс
+    // «after» в списке = «перед» в стопке = меньший индекс
+    const [sourceLayer] = layers.splice(sourceIdx, 1)
+
+    // Вычисляем целевой индекс в стопке:
+    // - insertBefore=true: вставляем ПОСЛЕ target в стопке → targetIdx + 1
+    // - insertBefore=false: вставляем ПЕРЕД target в стопке → targetIdx
+    const targetInsertIdx = insertBefore ? targetIdx + 1 : targetIdx
+
+    layers.splice(targetInsertIdx, 0, sourceLayer)
+    store.hasUnsavedChanges = true
+    store.commit('Порядок слоёв')
+  }
+
+  // Сброс
+  isDragging.value = false
+  dragSourceId.value = null
+  dragTargetId.value = null
 }
 
 </script>
 
 <template>
   <div class="panel">
-    <div class="layer-list">
+    <div ref="layerListRef" class="layer-list">
       <div
         v-for="layer in layersTopFirst"
         :key="layer.id"
+        :data-layer-id="layer.id"
         class="layer-row"
         :class="{
           active: store.doc?.activeLayerId === layer.id,
-          dragging: dragId === layer.id,
-          'drag-over': dragOverId === layer.id,
+          dragging: isDragging && dragSourceId === layer.id,
+          'drag-target': isDragging && dragTargetId === layer.id,
         }"
-        draggable="true"
+        @mousedown.self="onLayerMouseDown(layer.id, $event)"
+        @mousemove="onLayerMouseMove($event)"
+        @mouseup="onLayerMouseUp"
         @click="store.setActiveLayer(layer.id)"
-        @dragstart="onDragStart(layer, $event)"
-        @dragover="onDragOver(layer, $event)"
-        @drop="onDrop(layer, $event)"
-        @dragend="onDragEnd"
       >
+        <!-- Индикатор места вставки -->
+        <div
+          v-if="isDragging && dragTargetId && dragTargetId !== dragSourceId"
+          class="drop-indicator"
+          :class="{ 'drop-before': dragInsertBefore }"
+        />
+
         <div class="layer-top">
           <span class="drag-handle" title="Перетащите, чтобы изменить порядок">⠿</span>
 

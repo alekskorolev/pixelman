@@ -499,6 +499,7 @@ label.checkbox {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  position: relative;
 }
 
 .layer-row.active {
@@ -522,12 +523,47 @@ label.checkbox {
 }
 
 .layer-row.dragging {
-  opacity: 0.5;
+  opacity: 0.4;
+  pointer-events: none;
 }
 
-.layer-row.drag-over {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+/** Индикатор места вставки — белая полоса с кружком. */
+.drop-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #fff;
+  border-radius: 2px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drop-indicator::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.4);
+}
+
+.drop-indicator.drop-before {
+  top: -4px;
+}
+
+.drop-indicator.drop-before::after {
+  background: #ff4444;
+}
+
+.drop-indicator.drop-after {
+  bottom: -4px;
+}
+
+.drop-indicator.drop-after::after {
+  background: #44ff44;
 }
 
 .layer-thumb {
