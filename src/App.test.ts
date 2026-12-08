@@ -50,6 +50,20 @@ describe('App', () => {
     expect(importLayer.attributes('disabled')).toBeUndefined()
   })
 
+  it('«Сохранить» недоступна без документа, «Открыть» — всегда', async () => {
+    const { wrapper } = mountApp()
+    const saveBtn = wrapper.findAll('.app-header button').find((b) => b.text() === 'Сохранить')!
+    const openBtn = wrapper.findAll('.app-header button').find((b) => b.text() === 'Открыть')!
+    expect(saveBtn.attributes('disabled')).toBeDefined()
+    expect(openBtn.attributes('disabled')).toBeUndefined()
+
+    const store = useEditorStore()
+    store.newDocument(8, 8)
+    await wrapper.vm.$nextTick()
+    expect(saveBtn.attributes('disabled')).toBeUndefined()
+    expect(openBtn.attributes('disabled')).toBeUndefined()
+  })
+
   it('горячая клавиша B (event.code) переключает на кисть независимо от раскладки', async () => {
     const { wrapper } = mountApp()
     const store = useEditorStore()
