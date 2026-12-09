@@ -538,6 +538,9 @@ export const useEditorStore = defineStore('editor', () => {
         status.value = `Ошибка открытия: ${message}`
       }
     }
+    reader.onerror = () => {
+      status.value = 'Ошибка чтения файла'
+    }
     reader.readAsText(file)
   }
 
