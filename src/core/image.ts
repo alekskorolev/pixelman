@@ -40,6 +40,12 @@ export interface ImportResult {
   sourceHeight: number
 }
 
+export interface RenderResult {
+  data: Uint8ClampedArray
+  width: number
+  height: number
+}
+
 export async function loadImageFile(file: File): Promise<ImageBitmap> {
   return createImageBitmap(file)
 }
@@ -80,12 +86,15 @@ export function processPixels(
  * смещения и возвращает RGBA-данные слоя (width*height*4). Браузерный
  * downscale усредняет цвета, поэтому получается предсказуемая мозаика.
  * Участки за пределами холста отбрасываются.
+ *
+ * Возвращает { data, width, height } с фактическими размерами (Math.round),
+ * чтобы вызывающий код не рассинхронизировал документ и слой (B1).
  */
 export function renderBitmap(
   bitmap: ImageBitmap,
   palette: PaletteColor[],
   options: RenderOptions,
-): Uint8ClampedArray {
+): RenderResult {
   const canvasWidth = Math.max(1, Math.round(options.canvasWidth))
   const canvasHeight = Math.max(1, Math.round(options.canvasHeight))
 
@@ -105,33 +114,40 @@ export function renderBitmap(
   }
 
   const imageData = ctx.getImageData(0, 0, canvasWidth, canvasHeight)
-  return processPixels(imageData.data, palette, options)
+  return {
+    data: processPixels(imageData.data, palette, options),
+    width: canvasWidth,
+    height: canvasHeight,
+  }
 }
 
 /**
  * Создаёт новый документ, размещая на нём изображение по заданному масштабу и
- * смещению. Размер холста не обязан совпадать с пропорциями картинки.
+ * смещению. Размер холста берётся из renderBitmap (Math.round), чтобы
+ * документ и слой всегда были одной длины (B1).
  */
 export function importAsDocument(
   bitmap: ImageBitmap,
   palette: PaletteColor[],
   options: ImportOptions,
 ): ImportResult {
-  const width = Math.max(1, Math.round(options.canvasWidth))
-  const height = Math.max(1, Math.round(options.canvasHeight))
-  const data = renderBitmap(bitmap, palette, { ...options, canvasWidth: width, canvasHeight: height })
+  const result = renderBitmap(bitmap, palette, {
+    ...options,
+    canvasWidth: Math.max(1, Math.round(options.canvasWidth)),
+    canvasHeight: Math.max(1, Math.round(options.canvasHeight)),
+  })
 
-  const doc = createDocument(width, height)
+  const doc = createDocument(result.width, result.height)
   const layer = getActiveLayer(doc)
   if (layer) {
-    layer.data = data
+    layer.data = result.data
     layer.name = options.layerName ?? 'Импорт'
   }
 
   return {
     doc,
-    width,
-    height,
+    width: result.width,
+    height: result.height,
     sourceWidth: bitmap.width,
     sourceHeight: bitmap.height,
   }

@@ -21,6 +21,7 @@ import {
   loadImageFile,
   renderBitmap,
   type Placement,
+  type RenderResult,
 } from '@/core/image'
 import { downloadCanvas, renderScheme, type ExportOptions } from '@/core/export'
 import { serializeProject, deserializeProject } from '@/core/serialize'
@@ -198,7 +199,7 @@ export const useEditorStore = defineStore('editor', () => {
     const bitmap = await loadImageFile(file)
     status.value = 'Обработка изображения…'
     try {
-      const data = renderBitmap(bitmap, palette.value, {
+      const result: RenderResult = renderBitmap(bitmap, palette.value, {
         canvasWidth: doc.value.width,
         canvasHeight: doc.value.height,
         placement: request.placement,
@@ -206,7 +207,7 @@ export const useEditorStore = defineStore('editor', () => {
         alphaThreshold: request.alphaThreshold,
       })
       const layer = createLayer(doc.value.width, doc.value.height, 'Импорт')
-      layer.data = data
+      layer.data = result.data
       const index = doc.value.layers.findIndex((item) => item.id === doc.value?.activeLayerId)
       doc.value.layers.splice(index + 1, 0, layer)
       doc.value.activeLayerId = layer.id
