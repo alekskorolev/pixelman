@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
 import type { UsedColor } from '@/core/export'
 
@@ -18,6 +18,10 @@ const totalBeads = ref(0)
 const exporting = ref(false)
 const error = ref('')
 const done = ref(false)
+const exportWarning = ref('')
+
+/** Максимальный размер канваса в пикселях (лимит браузеров ~16384). */
+const MAX_CANVAS_SIZE = 16000
 
 onMounted(() => {
   const result = store.exportScheme({
@@ -33,6 +37,29 @@ onMounted(() => {
     totalBeads.value = result.totalBeads
   }
 })
+
+/** Проверка размера экспорта на превышение лимитов браузера. */
+function checkExportSize(): void {
+  if (!store.doc) return
+  const doc = store.doc
+  const cs = cellSize.value
+  // Примерный размер: клетки + легенда + заголовок
+  const legendRows = includeLegend.value ? 20 : 0
+  const titleHeight = title.value ? 30 : 0
+  const legendHeight = legendRows * 26
+  const totalHeight = doc.height + legendRows + titleHeight + (showGrid.value ? 1 : 0)
+  const canvasWidth = doc.width * cs + (showGrid.value ? doc.width : 0)
+  const canvasHeight = totalHeight * cs
+
+  if (canvasWidth > MAX_CANVAS_SIZE || canvasHeight > MAX_CANVAS_SIZE) {
+    exportWarning.value = `Размер схемы: ${canvasWidth}×${canvasHeight} px — может превысить лимит браузера (${MAX_CANVAS_SIZE} px). Уменьшите размер клетки.`
+  } else {
+    exportWarning.value = ''
+  }
+}
+
+watch(cellSize, checkExportSize)
+watch([showGrid, includeLegend, () => title.value], checkExportSize)
 
 async function download(): Promise<void> {
   exporting.value = true
@@ -64,6 +91,8 @@ async function download(): Promise<void> {
         PNG с сеткой, номерами цветов и легендой. Клетка = одна бусина. Цветам
         присваиваются короткие номера (1, 2, 3…) по использованным в схеме цветам.
       </p>
+
+      <div v-if="exportWarning" class="error">{{ exportWarning }}</div>
 
       <div class="field">
         <label>Название схемы</label>
