@@ -2,9 +2,20 @@ import type { DocumentSnapshot, Layer, PixelDocument, RGBA } from './types'
 
 let idCounter = 0
 
-export function newId(prefix = 'id'): string {
+/**
+ * Генератор уникальных ID.
+ * Использует crypto.randomUUID если доступен, иначе fallback на timestamp + counter.
+ */
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
   idCounter += 1
-  return `${prefix}_${Date.now().toString(36)}_${idCounter.toString(36)}`
+  return `${Date.now().toString(36)}_${idCounter.toString(36)}`
+}
+
+export function newId(prefix = 'id'): string {
+  return `${prefix}_${generateId()}`
 }
 
 export function createLayer(
