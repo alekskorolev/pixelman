@@ -2,6 +2,9 @@
  * История операций на снапшотах документа.
  * Простая и надёжная схема: каждый шаг хранит полную копию документа.
  * Позже можно заменить на патчи/дельта-хранение без изменения интерфейса.
+ *
+ * Базовый снапшот (первое состояние) никогда не вытесняется — undo всегда
+ * может откатить к нему, даже после переполнения лимита.
  */
 export interface HistoryEntry<T> {
   label: string
@@ -15,6 +18,7 @@ export class SnapshotHistory<T> {
   constructor(private readonly limit = 60) {}
 
   reset(label: string, state: T): void {
+    // Сохраняем базовый снапшот — первое состояние после создания/открытия
     this.entries = [{ label, state }]
     this.index = 0
   }
@@ -53,8 +57,10 @@ export class SnapshotHistory<T> {
       this.entries = this.entries.slice(0, this.index + 1)
     }
     this.entries.push({ label, state })
-    if (this.entries.length > this.limit) {
-      this.entries.shift()
+    if (this.entries.length > this.limit + 1) {
+      // Удаляем второй элемент (не base), чтобы base всегда был доступен
+      this.entries.splice(1, 1)
+      this.index -= 1
     }
     this.index = this.entries.length - 1
   }

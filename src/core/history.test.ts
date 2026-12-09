@@ -77,8 +77,31 @@ describe('SnapshotHistory', () => {
     h.commit('1', 1)
     h.commit('2', 2)
     h.commit('3', 3)
-    expect(h.size).toBe(3)
-    expect(h.states).toEqual([1, 2, 3])
-    expect(h.currentIndex).toBe(2)
+    // Базовый снапшот (0) никогда не вытесняется, max size = limit + 1
+    // reset + 3 commit = 4 entries, 4 > 4 is false, no splice
+    expect(h.size).toBe(4)
+    expect(h.states).toEqual([0, 1, 2, 3])
+    expect(h.currentIndex).toBe(3)
+  })
+
+  it('B2: undo после переполнения всегда доходит до базового состояния', () => {
+    const h = new SnapshotHistory<number>(3)
+    h.reset('base', 0)
+    h.commit('1', 1)
+    h.commit('2', 2)
+    h.commit('3', 3)
+    h.commit('4', 4)
+    // commit('3'): [base,1,2,3], size=4 (4 > 4 is false, no splice)
+    // commit('4'): [base,1,2,3,4], size=5, 5 > 4 → splice(1,1) → [base,2,3,4], size=4
+    expect(h.size).toBe(4)
+    expect(h.states).toEqual([0, 2, 3, 4])
+    // Базовое состояние всегда доступно через undo
+    let state = h.current
+    while (state !== null) {
+      state = h.undo()
+    }
+    // После всех undo должны вернуться к base (0)
+    expect(h.current).toBe(0)
+    expect(h.canUndo()).toBe(false)
   })
 })
