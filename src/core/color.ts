@@ -6,6 +6,13 @@ export function clamp(value: number, min: number, max: number): number {
 
 export function hexToRgb(hex: string): RGB {
   const clean = hex.replace('#', '').trim()
+  // B9: валидация — если мусорный ввод, возвращаем чёрный с warn в dev
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length < 3 || clean.length > 6) {
+    if (import.meta.env.DEV) {
+      console.warn(`[hexToRgb] невалидный hex "${hex}", возвращаем чёрный`)
+    }
+    return { r: 0, g: 0, b: 0 }
+  }
   const full =
     clean.length === 3
       ? clean

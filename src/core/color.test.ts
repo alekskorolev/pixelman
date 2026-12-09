@@ -28,6 +28,24 @@ describe('hexToRgb', () => {
   it('работает без решётки', () => {
     expect(hexToRgb('0000ff')).toEqual({ r: 0, g: 0, b: 255 })
   })
+
+  it('B9: мусорный ввод возвращает чёрный', () => {
+    expect(hexToRgb('zzzzzz')).toEqual({ r: 0, g: 0, b: 0 })
+    expect(hexToRgb('')).toEqual({ r: 0, g: 0, b: 0 })
+  })
+
+  it('B9: 3 символа — валидно (расширяется в 6)', () => {
+    expect(hexToRgb('abc')).toEqual({ r: 170, g: 187, b: 204 })
+  })
+
+  it('B9: пустая строка → чёрный', () => {
+    expect(hexToRgb('')).toEqual({ r: 0, g: 0, b: 0 })
+  })
+
+  it('B9: верхний регистр работает', () => {
+    expect(hexToRgb('#ABC')).toEqual({ r: 170, g: 187, b: 204 })
+    expect(hexToRgb('#FF0000')).toEqual({ r: 255, g: 0, b: 0 })
+  })
 })
 
 describe('rgbToHex', () => {
