@@ -384,6 +384,28 @@ export const useEditorStore = defineStore('editor', () => {
     commit('Порядок слоёв')
   }
 
+  /**
+   * Перетаскивание слоя на позицию targetId с direction ('before' или 'after').
+   * layersTopFirst = reverse(layers), поэтому:
+   * - 'before' в списке = 'после' в стопке = больший индекс
+   * - 'after' в списке = 'перед' в стопке = меньший индекс
+   */
+  function dropLayer(sourceId: string, targetId: string, insertBefore: boolean): void {
+    if (!doc.value || sourceId === targetId) return
+    const layers = doc.value.layers
+    const sourceIdx = layers.findIndex((l) => l.id === sourceId)
+    const targetIdx = layers.findIndex((l) => l.id === targetId)
+    if (sourceIdx < 0 || targetIdx < 0) return
+
+    const [sourceLayer] = layers.splice(sourceIdx, 1)
+    // 'before' в списке = 'после' в стопке → targetIdx + 1
+    // 'after' в списке = 'перед' в стопке → targetIdx
+    const targetInsertIdx = insertBefore ? targetIdx + 1 : targetIdx
+    layers.splice(targetInsertIdx, 0, sourceLayer)
+    bump()
+    commit('Порядок слоёв')
+  }
+
   function undo(): void {
     const state = history.undo()
     if (state) applySnapshot(state)
@@ -521,6 +543,7 @@ export const useEditorStore = defineStore('editor', () => {
     renameLayer,
     moveLayer,
     reorderLayer,
+    dropLayer,
     undo,
     redo,
     jumpTo,

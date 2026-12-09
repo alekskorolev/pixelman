@@ -166,24 +166,8 @@ function onLayerMouseUp(): void {
   const targetId = dragTargetId.value
   const insertBefore = dragInsertBefore.value
 
-  if (sourceId && targetId && sourceId !== targetId && store.doc) {
-    const layers = store.doc.layers
-    const sourceIdx = layers.findIndex((l) => l.id === sourceId)
-    const targetIdx = layers.findIndex((l) => l.id === targetId)
-    if (sourceIdx < 0 || targetIdx < 0) return
-
-    // layersTopFirst — это reverse(layers), так что:
-    // «before» в списке = «после» в стопке = больший индекс
-    // «after» в списке = «перед» в стопке = меньший индекс
-    const [sourceLayer] = layers.splice(sourceIdx, 1)
-
-    // Вычисляем целевой индекс в стопке:
-    // - insertBefore=true: вставляем ПОСЛЕ target в стопке → targetIdx + 1
-    // - insertBefore=false: вставляем ПЕРЕД target в стопке → targetIdx
-    const targetInsertIdx = insertBefore ? targetIdx + 1 : targetIdx
-
-    layers.splice(targetInsertIdx, 0, sourceLayer)
-    store.commit('Порядок слоёв')
+  if (sourceId && targetId && sourceId !== targetId) {
+    store.dropLayer(sourceId, targetId, insertBefore)
   }
 
   // Сброс
