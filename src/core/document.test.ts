@@ -138,6 +138,33 @@ describe('linePoints', () => {
   it('линия из одной точки', () => {
     expect(linePoints(5, 5, 5, 5)).toEqual([[5, 5]])
   })
+
+  it('B10: clamp концов к размерам холста', () => {
+    // x1=10 выходит за width=5 → clamp до 4, линия доходит до (4,0)
+    const points = linePoints(0, 0, 10, 0, 5, 5)
+    expect(points[0]).toEqual([0, 0])
+    expect(points.at(-1)).toEqual([4, 0])
+    // Должна содержать все точки от 0 до 4 по X
+    expect(points).toHaveLength(5)
+  })
+
+  it('B10: отрицательные координаты clamp до 0', () => {
+    expect(linePoints(-5, -3, 3, 3, 10, 10)).toEqual([
+      [0, 0],
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ])
+  })
+
+  it('B10: без width/height — без clamp (старое поведение)', () => {
+    expect(linePoints(0, 0, 3, 0)).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+    ])
+  })
 })
 
 describe('floodFill', () => {

@@ -247,7 +247,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (lastX < 0) {
       changed = paintBrush(layer, doc.value.width, doc.value.height, x, y, color, brushSize.value)
     } else {
-      for (const [px, py] of linePoints(lastX, lastY, x, y)) {
+      for (const [px, py] of linePoints(lastX, lastY, x, y, doc.value.width, doc.value.height)) {
         if (paintBrush(layer, doc.value.width, doc.value.height, px, py, color, brushSize.value)) {
           changed = true
         }

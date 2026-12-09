@@ -131,26 +131,34 @@ export function paintBrush(
   return changed
 }
 
-/** Все клетки на отрезке (алгоритм Брезенхэма) — чтобы кисть не оставляла разрывов. */
+/** Все клетки на отрезке (алгоритм Брезенхэма) — чтобы кисть не оставляла разрывов.
+ * Концы отрезка clamp'ятся к размерам холста, чтобы кисть всегда дотягивала до курсора. */
 export function linePoints(
   x0: number,
   y0: number,
   x1: number,
   y1: number,
+  width?: number,
+  height?: number,
 ): Array<[number, number]> {
+  // B10: clamp концов к размерам холста (если заданы)
+  const cx0 = width !== undefined ? Math.max(0, Math.min(width - 1, Math.round(x0))) : x0
+  const cy0 = height !== undefined ? Math.max(0, Math.min(height - 1, Math.round(y0))) : y0
+  const cx1 = width !== undefined ? Math.max(0, Math.min(width - 1, Math.round(x1))) : x1
+  const cy1 = height !== undefined ? Math.max(0, Math.min(height - 1, Math.round(y1))) : y1
   const points: Array<[number, number]> = []
-  let x = x0
-  let y = y0
-  const dx = Math.abs(x1 - x0)
-  const dy = Math.abs(y1 - y0)
-  const sx = x0 < x1 ? 1 : -1
-  const sy = y0 < y1 ? 1 : -1
+  let x = cx0
+  let y = cy0
+  const dx = Math.abs(cx1 - cx0)
+  const dy = Math.abs(cy1 - cy0)
+  const sx = cx0 < cx1 ? 1 : -1
+  const sy = cy0 < cy1 ? 1 : -1
   let err = dx - dy
 
   // Ограничитель на случай экстремальных координат.
   for (let guard = 0; guard < 100000; guard++) {
     points.push([x, y])
-    if (x === x1 && y === y1) break
+    if (x === cx1 && y === cy1) break
     const e2 = 2 * err
     if (e2 > -dy) {
       err -= dy
