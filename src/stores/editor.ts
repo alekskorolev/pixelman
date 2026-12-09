@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_PALETTE } from '@/core/palette'
+import { HISTORY_LIMIT, ZOOM_MIN, ZOOM_MAX, ZOOM_INITIAL, INITIAL_COLOR_CODE } from '@/core/constants'
 import type { DocumentSnapshot, PaletteColor, PixelDocument, RGBA, ToolId } from '@/core/types'
 import { SnapshotHistory } from '@/core/history'
 import { clamp, nearestPaletteColor } from '@/core/color'
@@ -50,10 +51,10 @@ export const useEditorStore = defineStore('editor', () => {
   const tool = ref<ToolId>('brush')
   const brushSize = ref(1)
   const selectedColor = ref<PaletteColor>(
-    DEFAULT_PALETTE.find((color) => color.code === '310') ?? DEFAULT_PALETTE[0],
+    DEFAULT_PALETTE.find((color) => color.code === INITIAL_COLOR_CODE) ?? DEFAULT_PALETTE[0],
   )
 
-  const zoom = ref(12)
+  const zoom = ref(ZOOM_INITIAL)
   const showGrid = ref(true)
   const status = ref('Загрузите изображение или создайте пустую схему')
   /** Отложенное действие, которое выполнится после подтверждения в модалке. */
@@ -66,7 +67,7 @@ export const useEditorStore = defineStore('editor', () => {
   // shallowRef: канвасы не должны оборачиваться в реактивные прокси, иначе
   // нативные методы вроде toDataURL() падают с Illegal invocation.
   const historyPreviews = shallowRef<Array<{ index: number; canvas: HTMLCanvasElement }>>([])
-  const history = new SnapshotHistory<DocumentSnapshot>(80)
+  const history = new SnapshotHistory<DocumentSnapshot>(HISTORY_LIMIT)
 
   let strokeActive = false
   let strokeDirty = false
@@ -149,7 +150,7 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   function setZoom(value: number): void {
-    zoom.value = clamp(value, 0.2, 64)
+    zoom.value = clamp(value, ZOOM_MIN, ZOOM_MAX)
   }
 
   function zoomIn(): void {
