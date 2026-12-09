@@ -183,7 +183,6 @@ function onLayerMouseUp(): void {
     const targetInsertIdx = insertBefore ? targetIdx + 1 : targetIdx
 
     layers.splice(targetInsertIdx, 0, sourceLayer)
-    store.hasUnsavedChanges = true
     store.commit('Порядок слоёв')
   }
 

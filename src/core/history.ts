@@ -5,10 +5,14 @@
  *
  * Базовый снапшот (первое состояние) никогда не вытесняется — undo всегда
  * может откатить к нему, даже после переполнения лимита.
+ *
+ * Каждая запись хранит revision — номер ревизии документа. Это позволяет
+ * вычислять hasUnsavedChanges как `currentRevision !== savedRevision` (B3).
  */
 export interface HistoryEntry<T> {
   label: string
   state: T
+  revision: number
 }
 
 export class SnapshotHistory<T> {
@@ -17,9 +21,9 @@ export class SnapshotHistory<T> {
 
   constructor(private readonly limit = 60) {}
 
-  reset(label: string, state: T): void {
+  reset(label: string, state: T, revision: number): void {
     // Сохраняем базовый снапшот — первое состояние после создания/открытия
-    this.entries = [{ label, state }]
+    this.entries = [{ label, state, revision }]
     this.index = 0
   }
 
@@ -33,6 +37,11 @@ export class SnapshotHistory<T> {
 
   get current(): T | null {
     return this.index >= 0 ? this.entries[this.index].state : null
+  }
+
+  /** Текущая revision — для вычисления hasUnsavedChanges (B3). */
+  get currentRevision(): number {
+    return this.index >= 0 ? this.entries[this.index].revision : -1
   }
 
   get labels(): string[] {
@@ -52,11 +61,11 @@ export class SnapshotHistory<T> {
   }
 
   /** Добавляет новое состояние. Если мы были в середине истории — будущее обрезается. */
-  commit(label: string, state: T): void {
+  commit(label: string, state: T, revision: number): void {
     if (this.index < this.entries.length - 1) {
       this.entries = this.entries.slice(0, this.index + 1)
     }
-    this.entries.push({ label, state })
+    this.entries.push({ label, state, revision })
     if (this.entries.length > this.limit + 1) {
       // Удаляем второй элемент (не base), чтобы base всегда был доступен
       this.entries.splice(1, 1)
