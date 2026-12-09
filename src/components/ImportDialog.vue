@@ -10,6 +10,12 @@ const emit = defineEmits<{ close: [] }>()
 
 const store = useEditorStore()
 
+/** Санитайзер: числовое поле → Math.max(1, Math.round(v)) если валидно, иначе fallback. */
+function safeInt(v: unknown, fallback: number): number {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n)) : fallback
+}
+
 const sourceWidth = ref(0)
 const sourceHeight = ref(0)
 const canvasWidth = ref(100)
@@ -245,8 +251,8 @@ async function confirm(): Promise<void> {
   error.value = ''
   try {
     const request = {
-      canvasWidth: canvasWidth.value,
-      canvasHeight: canvasHeight.value,
+      canvasWidth: safeInt(canvasWidth.value, 100),
+      canvasHeight: safeInt(canvasHeight.value, 100),
       placement: placement.value,
       quantize: quantize.value,
       alphaThreshold: alphaThreshold.value,
