@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useEditorStore } from '@/stores/editor'
 import CanvasView from '@/components/CanvasView.vue'
 import ToolBar from '@/components/ToolBar.vue'
@@ -103,8 +103,22 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
+
+/** B7: предупреждение при закрытии страницы с несохранёнными изменениями */
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (store.hasUnsavedChanges) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+}
 </script>
 
 <template>
