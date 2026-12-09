@@ -216,7 +216,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <h2>Несохранённые изменения</h2>
         <p class="subtitle">В документе есть несохранённые изменения. Что сделать?</p>
         <div class="modal-actions">
-          <button class="primary" @click="store.saveProject(); store.executePendingAction()">Сохранить</button>
+          <button class="primary" @click="store.saveAndProceed()">Сохранить</button>
           <button @click="store.executePendingAction()">Не сохранять</button>
           <button @click="store.cancelPendingAction()">Отмена</button>
         </div>

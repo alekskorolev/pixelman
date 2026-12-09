@@ -466,6 +466,37 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
+   * Атомарное сохранение + выполнение отложенного действия (B6).
+   * Сохраняет → только при успехе выполняет pending action.
+   */
+  function saveAndProceed(): void {
+    if (!doc.value) {
+      // Нет документа — выполняем действие без сохранения
+      executePendingAction()
+      return
+    }
+    try {
+      const json = serializeProject(doc.value)
+      const blob = new Blob([json], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const stamp = new Date().toISOString().slice(0, 10)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `project-${stamp}.pxm`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      savedRevision = revision.value
+      status.value = 'Проект сохранён'
+      // Только при успехе выполняем отложенное действие
+      executePendingAction()
+    } catch {
+      status.value = 'Ошибка сохранения'
+    }
+  }
+
+  /**
    * Сохраняет текущий документ в файл `.pxm` через браузерный Download.
    */
   function saveProject(): void {
@@ -561,5 +592,6 @@ export const useEditorStore = defineStore('editor', () => {
     confirmWithUnsavedChanges,
     executePendingAction,
     cancelPendingAction,
+    saveAndProceed,
   }
 })
