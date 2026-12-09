@@ -500,6 +500,7 @@ label.checkbox {
   flex-direction: column;
   gap: 6px;
   position: relative;
+  overflow: hidden;
 }
 
 .layer-row.active {

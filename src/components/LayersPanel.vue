@@ -213,9 +213,9 @@ function onLayerMouseUp(): void {
         @mouseup="onLayerMouseUp"
         @click="store.setActiveLayer(layer.id)"
       >
-        <!-- Индикатор места вставки -->
+        <!-- Индикатор места вставки — только в строке target -->
         <div
-          v-if="isDragging && dragTargetId && dragTargetId !== dragSourceId"
+          v-if="isDragging && dragTargetId === layer.id && dragTargetId !== dragSourceId"
           class="drop-indicator"
           :class="{ 'drop-before': dragInsertBefore }"
         />
